@@ -12,7 +12,7 @@ import { useDnd } from "@/components/ui/dnd";
 import { CatIcon, Ui, iconFor } from "@/components/ui/icons";
 import { Chip, Menu, MoneyCell } from "@/components/ui/kit";
 import { money } from "@/lib/format";
-import { debtStatus, periodTotals, plural, type Row } from "@/lib/logic";
+import { debtStatus, periodInfo, periodTotals, plural, type Row } from "@/lib/logic";
 import { daysLeft, parseIso, periodOf } from "@/lib/period";
 import type { Category, Group, Income } from "@/lib/types";
 
@@ -31,7 +31,7 @@ const shortDay = (iso: string) => { const d = parseIso(iso); return `${d.getDate
 export default function PlanPage() {
   const b = useBudget();
   const { period, today, categories, groupsSorted, catsOf, setPlan, setPaid, removeFromPeriod, carryIncomes, updateIncome,
-    deleteIncome, reorderGroups, reorderCategories, updateCategory, showToast, addStarter, debts } = b;
+    deleteIncome, hideGroups, reorderGroups, reorderCategories, updateCategory, showToast, addStarter, debts } = b;
   const t = periodTotals(b, period);
 
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -76,6 +76,13 @@ export default function PlanPage() {
   const rows = t.rows;
   const visibleIds = rows.map((r) => r.cat.id);
   const selIds = [...selected].filter((id) => visibleIds.includes(id));
+  // Порожню категорію можна прибрати з «Плану» цього періоду; з'явиться знову, щойно в ній буде витрата.
+  const hiddenNow = periodInfo(b, period).hidden_categories;
+  const isEmpty = (g: Group) => !rows.some((r) => r.group.id === g.id);
+  const shownGroups = groupsSorted.filter((g) => !(isEmpty(g) && hiddenNow.includes(g.id)));
+  const hiddenGroups = groupsSorted.filter((g) => isEmpty(g) && hiddenNow.includes(g.id));
+  const selGroups = shownGroups.filter((g) => isEmpty(g) && selected.has(g.id)).map((g) => g.id);
+  const selCount = selIds.length + selGroups.length;
   const selPlan = rows.filter((r) => selIds.includes(r.cat.id)).reduce((s, r) => s + r.plan, 0);
   const toggleSel = (ids: string[], on: boolean) => setSelected((prev) => {
     const n = new Set(prev);
@@ -224,16 +231,26 @@ export default function PlanPage() {
               <button type="button" className="btn pri" onClick={() => setDialog({ kind: "expense" })}><Ui k="plus" stroke={2.4} />Створити витрату</button>
             </div>
           </div>
-          {selIds.length ? (
+          {selCount ? (
             <div className="bulk" role="region" aria-label="Дії з вибраними витратами">
-              <span className="what"><b>Вибрано {selIds.length}</b><span> · план {money(selPlan)}</span></span>
+              <span className="what"><b>Вибрано {selCount}</b><span>{selIds.length ? ` · план ${money(selPlan)}` : selGroups.length === 1 ? " порожня категорія" : " порожні категорії"}</span></span>
               <div className="acts">
-                <button type="button" className="bb" title="Перенести в інший період" onClick={() => setDialog({ kind: "move", ids: selIds })}><Ui k="arrow" />Перенести</button>
-                <button type="button" className="bb" onClick={() => { setPaid(period, selIds, true).then(() => { setSelected(new Set()); showToast(`Позначено оплаченими: ${selIds.length}`); }).catch(() => {}); }}>
-                  <Ui k="check" />Позначити оплаченими
-                </button>
+                {selIds.length ? (
+                  <>
+                    <button type="button" className="bb" title="Перенести в інший період" onClick={() => setDialog({ kind: "move", ids: selIds })}><Ui k="arrow" />Перенести</button>
+                    <button type="button" className="bb" onClick={() => { setPaid(period, selIds, true).then(() => { setSelected(new Set()); showToast(`Позначено оплаченими: ${selIds.length}`); }).catch(() => {}); }}>
+                      <Ui k="check" />Позначити оплаченими
+                    </button>
+                  </>
+                ) : null}
                 <button type="button" className="bb sq" aria-label="Прибрати з періоду" title="Прибрати з періоду" style={{ color: "var(--bad)" }}
-                  onClick={() => { removeFromPeriod(period, selIds).then(() => setSelected(new Set())).catch(() => {}); }}><Ui k="trash" /></button>
+                  onClick={() => {
+                    (async () => {
+                      if (selIds.length) await removeFromPeriod(period, selIds);
+                      if (selGroups.length) await hideGroups(period, selGroups, true);
+                      setSelected(new Set());
+                    })().catch(() => {});
+                  }}><Ui k="trash" /></button>
               </div>
               <button type="button" className="bb sq ghost" aria-label="Скасувати вибір" title="Скасувати вибір" onClick={() => setSelected(new Set())}><Ui k="close" size={18} /></button>
             </div>
@@ -241,16 +258,16 @@ export default function PlanPage() {
         </div>
 
         <div className="plan-main">
-          {groupsSorted.map((g) => {
+          {shownGroups.map((g) => {
             const gr = rows.filter((r) => r.group.id === g.id);
-            const ids = gr.map((r) => r.cat.id);
-            const allSel = ids.length > 0 && ids.every((id) => selected.has(id));
+            const ids = gr.length ? gr.map((r) => r.cat.id) : [g.id];
+            const allSel = ids.every((id) => selected.has(id));
             const paidN = gr.filter((r) => r.paid).length;
             return (
               <section key={g.id} className={`grp ${dnd.cls("group", g.id)}`} data-group={g.id} aria-label={g.name}>
                 <div className="grp-head">
                   {dnd.grip("group", g.id, `категорія ${g.name}`)}
-                  <input type="checkbox" className="sel" aria-label={`Вибрати всі в категорії ${g.name}`} checked={allSel} disabled={!ids.length}
+                  <input type="checkbox" className="sel" aria-label={gr.length ? `Вибрати всі в категорії ${g.name}` : `Вибрати порожню категорію ${g.name}`} checked={allSel}
                     onChange={(e) => toggleSel(ids, e.target.checked)} style={{ marginRight: 4 }} />
                   <span className="dot" style={{ background: g.color }} />
                   <h3>{g.name}</h3>
@@ -338,6 +355,12 @@ export default function PlanPage() {
               </section>
             );
           })}
+          {hiddenGroups.length ? (
+            <div className="row lb" style={{ padding: "0 4px" }}>
+              <span>Приховано в цьому періоді: {hiddenGroups.map((g) => g.name).join(", ")}</span>
+              <button type="button" className="btn small" onClick={() => { hideGroups(period, hiddenGroups.map((g) => g.id), false).catch(() => {}); }}>Показати</button>
+            </div>
+          ) : null}
         </div>
 
         <aside className="plan-aside">

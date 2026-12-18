@@ -56,6 +56,8 @@ type Ctx = Snapshot & {
   setPaid: (period: string, ids: string[], paid: boolean) => Promise<void>;
   setVisible: (period: string, visible: string[]) => Promise<void>;
   removeFromPeriod: (period: string, ids: string[]) => Promise<void>;
+  /** Ховає порожні категорії на «Плані» цього періоду або показує їх знову. */
+  hideGroups: (period: string, groupIds: string[], hide: boolean) => Promise<void>;
   movePlans: (ids: string[], from: string, to: string, mode: MoveMode) => Promise<void>;
   importPlan: (o: ImportOptions) => Promise<void>;
   // Доходи
@@ -272,7 +274,8 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
         const vis = new Set(visible);
         const info = periodInfo(d, p);
         const hidden = all.filter((c) => !vis.has(c.id)).map((c) => c.id);
-        await savePeriod({ ...info, hidden_categories: hidden });
+        const groupIds = new Set(d.groups.map((g) => g.id));
+        await savePeriod({ ...info, hidden_categories: [...hidden, ...info.hidden_categories.filter((h) => groupIds.has(h))] });
         // Витрата без «кожного нового періоду» з'являється в періоді через рядок плану.
         await upsertPlans(all.filter((c) => vis.has(c.id) && !c.auto && !planOf(D(), p, c.id)).map((c) => ({ period: p, category_id: c.id })));
         await deletePlans(D().plans.filter((x) => x.period === p && !vis.has(x.category_id) && !x.fact && !x.amount && !x.paid));
@@ -293,6 +296,18 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
             })().catch(() => {});
           },
         });
+      },
+
+      async hideGroups(p, groupIds, hide) {
+        const info = periodInfo(D(), p);
+        const rest = info.hidden_categories.filter((h) => !groupIds.includes(h));
+        await savePeriod({ ...info, hidden_categories: hide ? [...rest, ...groupIds] : rest });
+        if (hide) {
+          const names = D().groups.filter((g) => groupIds.includes(g.id)).map((g) => `«${g.name}»`).join(", ");
+          showToast(`Приховано в цьому періоді: ${names}`, {
+            label: "Повернути", run: () => { savePeriod({ ...periodInfo(D(), p), hidden_categories: rest.concat(info.hidden_categories.filter((h) => groupIds.includes(h))) }).catch(() => {}); },
+          });
+        }
       },
 
       async movePlans(ids, from, to, mode) {
@@ -319,7 +334,8 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
         const srcVisible = cats.filter((c) => visibleIn(d, c, o.from));
         if (o.composition) {
           const vis = new Set(srcVisible.map((c) => c.id));
-          await savePeriod({ ...periodInfo(d, o.to), hidden_categories: cats.filter((c) => !vis.has(c.id)).map((c) => c.id) });
+          const groupIds = new Set(d.groups.map((g) => g.id));
+          await savePeriod({ ...periodInfo(d, o.to), hidden_categories: [...cats.filter((c) => !vis.has(c.id)).map((c) => c.id), ...periodInfo(d, o.from).hidden_categories.filter((h) => groupIds.has(h))] });
           await upsertPlans(srcVisible.filter((c) => !c.auto && !planOf(D(), o.to, c.id)).map((c) => ({ period: o.to, category_id: c.id })));
         }
         const rows: (Omit<Plan, "id" | "fact" | "paid" | "amount"> & PlanPatch)[] = [];

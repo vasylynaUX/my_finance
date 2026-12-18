@@ -242,6 +242,22 @@ async def main(width=1440, mobile=False):
         await pg.wait_for_timeout(300)
         ok("витрата перетягнута в іншу категорію", await pg.locator(".grp", has=pg.locator("h3", has_text="Хочу")).get_by_label("План: Донати", exact=True).count() == 1)
 
+        # Порожня категорія: вибрати й прибрати з «Плану» цього періоду
+        await pg.get_by_label("Вибрати порожню категорію Донати").check()
+        ok("порожню категорію можна вибрати", "порожня категорія" in await pg.locator(".bulk").inner_text())
+        await pg.get_by_role("button", name="Прибрати з періоду").click()
+        await pg.wait_for_timeout(300)
+        ok("порожню категорію прибрано з «Плану»", await pg.locator(".grp:visible h3", has_text="Донати").count() == 0)
+        await pg.get_by_role("button", name="Показати").click()
+        await pg.wait_for_timeout(300)
+        ok("«Показати» повертає категорію", await pg.locator(".grp:visible h3", has_text="Донати").count() == 1)
+        await pg.get_by_label("Вибрати порожню категорію Донати").check()
+        await pg.get_by_role("button", name="Прибрати з періоду").click()
+        await pg.wait_for_timeout(300)
+        await pg.get_by_role("button", name="Наступний період").click()
+        ok("в іншому періоді категорія на місці", await pg.locator(".grp:visible h3", has_text="Донати").count() == 1)
+        await pg.get_by_role("button", name="Попередній період").click()
+
         # ——— Перенести план ———
         await pg.get_by_role("button", name="Наступний період").click()
         await pg.get_by_role("button", name="Наступний період").click()
@@ -255,7 +271,7 @@ async def main(width=1440, mobile=False):
         await pg.screenshot(path=SHOTS + "e2-plan.png", full_page=True)
 
         # ——— Огляд ———
-        await pg.get_by_role("link", name="Огляд").click()
+        await pg.get_by_role("link", name="Огляд").click(); await pg.wait_for_timeout(500)
         await pg.wait_for_selector("#an-title")
         ok("Огляд: ті самі показники", await tile(pg, "Бюджет на період") == 75000 and await tile(pg, "Витрачено") == 32650, f"{await tile(pg,'Бюджет на період')} {await tile(pg,'Витрачено')}")
         ok("Огляд: нічого не вводиться", await pg.locator("main:visible input:not([type=checkbox])").count() == 0)
@@ -281,14 +297,14 @@ async def main(width=1440, mobile=False):
         # спільний період
         await pg.get_by_role("button", name="Наступний період").click()
         lab = await pg.locator(".pbar:visible h1").inner_text()
-        await pg.get_by_role("link", name="План").click()
+        await pg.get_by_role("link", name="План").click(); await pg.wait_for_timeout(500)
         ok("період спільний між сторінками", await pg.locator(".pbar:visible h1").inner_text() == lab)
         await pg.get_by_role("button", name="До поточного").click()
-        await pg.get_by_role("link", name="Огляд").click()
+        await pg.get_by_role("link", name="Огляд").click(); await pg.wait_for_timeout(500)
         await pg.wait_for_selector("#an-title", state="visible"); await pg.wait_for_timeout(500); await pg.screenshot(path=SHOTS + "e3-overview.png", full_page=True)
 
         # ——— Операції ———
-        await pg.get_by_role("link", name="Операції").click()
+        await pg.get_by_role("link", name="Операції").click(); await pg.wait_for_timeout(500)
         await pg.wait_for_selector("text=Журнал доходів")
         rows = await pg.locator("main:visible tbody tr").count()
         ok("журнал: доходи з «Плану»", rows >= 3, str(rows))
@@ -302,18 +318,18 @@ async def main(width=1440, mobile=False):
         await pg.fill("#if-got", "6000")
         await pg.locator("dialog[open]").get_by_role("button", name="Зберегти", exact=True).click()
         await pg.wait_for_timeout(200)
-        await pg.get_by_role("link", name="План").click()
+        await pg.get_by_role("link", name="План").click(); await pg.wait_for_timeout(500)
         ok("зміна в «Операціях» видна на «Плані»", await tile(pg, "Бюджет") == 76000)
-        await pg.get_by_role("link", name="Операції").click()
+        await pg.get_by_role("link", name="Операції").click(); await pg.wait_for_timeout(500)
         await pg.get_by_role("button", name=re.compile("Видалити: Підробіток")).click()
         await pg.wait_for_timeout(200)
-        await pg.get_by_role("link", name="Огляд").click()
+        await pg.get_by_role("link", name="Огляд").click(); await pg.wait_for_timeout(500)
         ok("видалення в «Операціях» видно на «Огляді»", await tile(pg, "Бюджет на період") == 70000)
-        await pg.get_by_role("link", name="Операції").click()
+        await pg.get_by_role("link", name="Операції").click(); await pg.wait_for_timeout(500)
         await pg.screenshot(path=SHOTS + "e4-ops.png", full_page=True)
 
         # ——— Категорії ———
-        await pg.get_by_role("link", name="Категорії").click()
+        await pg.get_by_role("link", name="Категорії").click(); await pg.wait_for_timeout(500)
         await pg.wait_for_selector("text=Шість постійних")
         await pg.get_by_role("button", name="Нова категорія").first.click()
         await pg.fill("#cf-name", "Подорожі")
@@ -382,10 +398,14 @@ async def main(width=1440, mobile=False):
         ok("видалена витрата зникла", await pg.locator("li", has_text="Квитки").count() == 0)
         await pg.screenshot(path=SHOTS + "e5-cats.png", full_page=True)
         # Синхронізація з «Планом»
-        await pg.get_by_role("link", name="План").click()
+        await pg.get_by_role("link", name="План").click(); await pg.wait_for_timeout(500)
         await pg.wait_for_selector(".grp:visible")
         groups = await pg.locator(".grp:visible h3").all_inner_texts()
-        ok("порядок і назви з «Категорій» на «Плані»", groups[0] == "Донати" and "Побажання" in groups, str(groups))
+        ok("назви з «Категорій» на «Плані», прихована порожня лишається прихованою", "Побажання" in groups and "Донати" not in groups and await pg.locator("text=Приховано в цьому періоді: Донати").count() == 1, str(groups))
+        await pg.get_by_role("button", name="Показати").click()
+        await pg.wait_for_timeout(300)
+        groups = await pg.locator(".grp:visible h3").all_inner_texts()
+        ok("порядок з «Категорій» на «Плані»", groups[0] == "Донати", str(groups))
 
         # ——— Перезавантаження: дані збережені ———
         await pg.reload()
