@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useBudget } from "@/components/budget";
 import { PeriodBar } from "@/components/period-bar";
 import { DebtForm } from "@/components/plan/debt-form";
@@ -13,7 +13,7 @@ import { CatIcon, Ui, iconFor } from "@/components/ui/icons";
 import { Chip, Menu, MoneyCell } from "@/components/ui/kit";
 import { money } from "@/lib/format";
 import { debtStatus, periodInfo, periodTotals, plural, type Row } from "@/lib/logic";
-import { daysLeft, parseIso, periodOf } from "@/lib/period";
+import { daysLeft, parseIso, periodLabel, periodOf, samePeriodLastMonth } from "@/lib/period";
 import type { Category, Group, Income } from "@/lib/types";
 
 type Dialog =
@@ -30,7 +30,7 @@ const shortDay = (iso: string) => { const d = parseIso(iso); return `${d.getDate
 
 export default function PlanPage() {
   const b = useBudget();
-  const { period, today, categories, groupsSorted, catsOf, setPlan, setPaid, removeFromPeriod, carryIncomes, updateIncome,
+  const { period, today, categories, groupsSorted, catsOf, setPlan, setPaid, removeFromPeriod, startPeriod, updateIncome,
     deleteIncome, hideGroups, reorderGroups, reorderCategories, updateCategory, showToast, addStarter, debts } = b;
   const t = periodTotals(b, period);
 
@@ -39,11 +39,6 @@ export default function PlanPage() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [selPeriod, setSelPeriod] = useState(period);
   if (selPeriod !== period) { setSelPeriod(period); setSelected(new Set()); }
-
-  // Зарплата й аванс у новому періоді підставляються з того самого періоду минулого місяця.
-  useEffect(() => {
-    if (period >= periodOf(today)) carryIncomes(period).catch(() => {});
-  }, [period, today, carryIncomes]);
 
   // Порядок: усі витрати (і приховані в цьому періоді), щоб перетягування не збивало порядок деінде.
   const order = {
@@ -69,6 +64,30 @@ export default function PlanPage() {
           </div>
         </section>
         {dialog?.kind === "expense" ? <ExpenseForm period={period} onClose={() => setDialog(null)} /> : null}
+      </main>
+    );
+  }
+
+  const info = periodInfo(b, period);
+  if (!info.started) {
+    const src = samePeriodLastMonth(period);
+    const srcInc = b.incomes.filter((i) => i.period === src && i.kind === "period");
+    return (
+      <main className="wrap">
+        <PeriodBar />
+        <section className="card pad" style={{ alignItems: "flex-start", padding: 28, gap: 16 }} aria-labelledby="empty-title">
+          <h2 id="empty-title" style={{ fontSize: 20 }}>Період ще не заповнений</h2>
+          <p className="lb" style={{ margin: 0, fontSize: 15, lineHeight: 1.6, maxWidth: 680 }}>
+            Тут поки порожньо. Перенесіть план з іншого періоду або почніть з нуля: з&apos;являться витрати, які додаються в кожен новий період,
+            платежі за боргами{srcInc.length ? ` і ${srcInc.map((i) => i.name.toLowerCase()).join(", ")} з ${periodLabel(src)} (очікувано ${money(srcInc.reduce((x, i) => x + (i.received ?? i.expected ?? 0), 0))})` : ""}.
+          </p>
+          {t.rows.length ? <p className="lb" style={{ margin: 0 }}>Сюди вже перенесено: {t.rows.map((r) => r.cat.name).join(", ")}.</p> : null}
+          <div className="row">
+            <button type="button" className="btn pri" onClick={() => setDialog({ kind: "import" })}><Ui k="copy" />Перенести план з {periodLabel(src)}</button>
+            <button type="button" className="btn" onClick={() => { startPeriod(period).catch(() => {}); }}><Ui k="plus" />Почати з нуля</button>
+          </div>
+        </section>
+        {dialog?.kind === "import" ? <ImportDialog onClose={() => setDialog(null)} /> : null}
       </main>
     );
   }

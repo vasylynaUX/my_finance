@@ -65,10 +65,11 @@ const normPeriod = (x: Record<string, unknown>): PeriodInfo => ({
   key: String(x.key),
   hidden_categories: (x.hidden_categories as string[] | null) ?? [],
   income_carried: !!x.income_carried,
+  started: !!x.started,
 });
 
 export const NEEDS_MIGRATION =
-  "базу ще не оновлено. Відкрийте Supabase → SQL Editor і виконайте файл supabase/migrations/20261220000000_connected_pages.sql";
+  "базу ще не оновлено. Відкрийте Supabase → SQL Editor і виконайте файли supabase/migrations/20261220000000_connected_pages.sql і 20261221000000_period_started.sql";
 
 function supabaseStore(): Store {
   const sb = createClient();
@@ -85,10 +86,10 @@ function supabaseStore(): Store {
         sb.from("plans").select(COLS.plans),
         sb.from("incomes").select(COLS.incomes).order("date"),
         sb.from("debts").select(COLS.debts),
-        sb.from("periods").select("key,hidden_categories,income_carried"),
+        sb.from("periods").select("key,hidden_categories,income_carried,started"),
         sb.from("subscriptions").select(COLS.subscriptions).order("sort"),
       ]);
-      if (g.error || i.error || d.error || c.error?.message.includes("group_id") || per.error?.message.includes("income_carried")) {
+      if (g.error || i.error || d.error || c.error?.message.includes("group_id") || per.error?.message.includes("income_carried") || per.error?.message.includes("started")) {
         throw new Error(NEEDS_MIGRATION);
       }
       return {

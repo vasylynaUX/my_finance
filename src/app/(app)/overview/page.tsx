@@ -34,12 +34,13 @@ export default function OverviewPage() {
   const addable = Array.from({ length: 24 }, (_, i) => shiftPeriod(period, -i)).filter((p) => !many.includes(p));
 
   // ——— Борги ———
-  const debtCats = debtGroup ? categories.filter((c) => c.group_id === debtGroup.id) : [];
+  // Лише чинні борги: видалена на «Категоріях» витрата-борг сюди не потрапляє.
+  const debtCats = debtGroup ? categories.filter((c) => c.group_id === debtGroup.id && !c.archived) : [];
   const debtRows = debts.map((d) => {
     const c = categories.find((x) => x.id === d.category_id);
     const st = debtStatus(b, d, today);
     return { d, c, st, paidInRange: sum(plans.filter((p) => p.category_id === d.category_id && inRange.has(p.period)).map((p) => p.fact ?? 0)) };
-  }).filter((x) => x.c);
+  }).filter((x) => x.c && !x.c.archived && x.c.group_id === debtGroup?.id);
   const debtTotal = sum(debtRows.map((x) => x.d.total));
   const debtLeft = sum(debtRows.map((x) => x.st.remaining));
   const debtPaidRange = sum(plans.filter((p) => inRange.has(p.period) && debtCats.some((c) => c.id === p.category_id)).map((p) => p.fact ?? 0));
