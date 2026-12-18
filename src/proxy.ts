@@ -3,6 +3,19 @@ import { NextResponse, type NextRequest } from "next/server";
 
 // Оновлює сесію Supabase і не пускає на сторінки без входу.
 export async function proxy(request: NextRequest) {
+  try {
+    return await guard(request);
+  } catch (e) {
+    console.error("proxy failed", e);
+    const msg = e instanceof Error ? e.message : String(e);
+    return new NextResponse(`Помилка підключення до Supabase: ${msg.slice(0, 200)}`, {
+      status: 500,
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    });
+  }
+}
+
+async function guard(request: NextRequest) {
   if (process.env.NEXT_PUBLIC_DEMO === "1") return NextResponse.next({ request });
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return new NextResponse(
