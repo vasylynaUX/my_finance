@@ -1,36 +1,47 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Мій бюджет
 
-## Getting Started
+Особистий веб-застосунок для планування й контролю витрат за двома періодами місяця:
+**4–17 число** (від зарплати) і **18 число – 3 число** наступного місяця (від авансу).
 
-First, run the development server:
+Перша версія вміє:
+- входити за поштою й паролем (Supabase Auth);
+- показувати огляд періоду або місяця: дохід, план, витрачено, скільки ще можна витратити й скільки не розподілено;
+- швидко додавати витрату чи дохід;
+- планувати період за категоріями, копіювати план з того самого періоду минулого місяця, відмічати оплачені платежі;
+- переглядати, шукати, змінювати й видаляти операції (з можливістю повернути);
+- керувати категоріями: шість груп (Обов'язкове, Борги, Накопичення, Змінне, Хочу, Донати), архів.
+
+Технології: Next.js 16, React 19, Supabase (Postgres + Auth + Row Level Security), Tailwind 4. Розміщення: Vercel.
+
+## Налаштування (один раз)
+
+### 1. Supabase
+1. Створіть проєкт на [supabase.com](https://supabase.com).
+2. **SQL Editor → New query**: вставте вміст файлу `supabase/migrations/20261218000000_init.sql` і натисніть **Run**.
+3. **Authentication → Sign In / Providers**: вимкніть **Allow new users to sign up**, щоб ніхто інший не міг зареєструватися.
+4. **Authentication → Users → Add user → Create new user**: вкажіть свою пошту й пароль, увімкніть **Auto Confirm User**.
+5. **Project Settings → API** (або **Data API**): скопіюйте **Project URL** і **anon / publishable key**.
+
+### 2. Vercel
+1. **Add New → Project**, оберіть цей репозиторій з GitHub.
+2. У **Environment Variables** додайте:
+   - `NEXT_PUBLIC_SUPABASE_URL` — Project URL;
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — anon / publishable key.
+3. Натисніть **Deploy**. Після збірки відкрийте адресу проєкту й увійдіть.
+
+## Локальний запуск
 
 ```bash
+npm install
+cp .env.example .env.local   # заповніть значення
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Для перегляду інтерфейсу без Supabase поставте `NEXT_PUBLIC_DEMO=1`: дані зберігатимуться лише в браузері.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Структура
+- `supabase/migrations/` — схема бази й правила доступу (кожен бачить лише свої рядки).
+- `src/lib/period.ts` — логіка періодів 4→17 і 18→3.
+- `src/lib/store.ts` — робота з даними (Supabase або демо).
+- `src/components/budget.tsx` — стан застосунку й підсумки.
+- `src/app/(app)/` — сторінки: Огляд, План, Операції, Категорії. `src/app/login/` — вхід.
