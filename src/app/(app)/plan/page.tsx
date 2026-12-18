@@ -87,6 +87,7 @@ export default function PlanPage() {
             <button type="button" className="btn" onClick={() => { startPeriod(period).catch(() => {}); }}><Ui k="plus" />Почати з нуля</button>
           </div>
         </section>
+        <div style={{ maxWidth: 420 }}><Subscriptions /></div>
         {dialog?.kind === "import" ? <ImportDialog onClose={() => setDialog(null)} /> : null}
       </main>
     );

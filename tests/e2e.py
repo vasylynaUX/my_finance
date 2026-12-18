@@ -226,6 +226,16 @@ async def main(width=1440, mobile=False):
         subs_plan = await pg.get_by_label("План: Підписки", exact=True).input_value()
         ok("план «Підписок» = сума підписок", subs_plan == "300", subs_plan)
 
+        # Підписка повторюється щомісяця в те саме число, навіть у ще незаповненому періоді
+        await pg.get_by_role("button", name="Наступний період").click()
+        await pg.get_by_role("button", name="Наступний період").click()
+        ok("підписка повторюється через місяць (25 січня)", await pg.locator(".sub-list:visible", has_text="25 січня").count() == 1)
+        await pg.get_by_role("button", name="До поточного").click()
+        await pg.get_by_role("button", name=re.compile("Редагувати підписку Netflix")).first.click()
+        hint = await pg.locator("dialog[open] p[aria-live]").inner_text()
+        ok("у формі видно наступні списання", "25 січня" in hint and "25 лютого" in hint, hint)
+        await pg.locator("dialog[open]").get_by_role("button", name="Скасувати").click()
+
         # ——— Перетягування ———
         names = await pg.locator(".grp >> nth=0 >> tr[data-item] th").all_inner_texts()
         first = await pg.locator(".grp >> nth=0 >> tr[data-item] >> nth=0").get_attribute("data-item")
