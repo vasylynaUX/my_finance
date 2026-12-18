@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/env";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Оновлює сесію Supabase і не пускає на сторінки без входу.
@@ -8,7 +9,7 @@ export async function proxy(request: NextRequest) {
   } catch (e) {
     console.error("proxy failed", e);
     const msg = e instanceof Error ? e.message : String(e);
-    return new NextResponse(`Помилка підключення до Supabase: ${msg.slice(0, 200)}`, {
+    return new NextResponse(`Помилка підключення до Supabase: ${msg.slice(0, 200)}\nАдреса, яку отримав сайт: ${JSON.stringify(SUPABASE_URL)}`, {
       status: 500,
       headers: { "content-type": "text/plain; charset=utf-8" },
     });
@@ -17,7 +18,7 @@ export async function proxy(request: NextRequest) {
 
 async function guard(request: NextRequest) {
   if (process.env.NEXT_PUBLIC_DEMO === "1") return NextResponse.next({ request });
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+  if (!SUPABASE_URL || !SUPABASE_KEY) {
     return new NextResponse(
       "Не налаштовано підключення до Supabase: додайте NEXT_PUBLIC_SUPABASE_URL і NEXT_PUBLIC_SUPABASE_ANON_KEY у Vercel → Settings → Environment Variables і зробіть Redeploy.",
       { status: 500, headers: { "content-type": "text/plain; charset=utf-8" } },
@@ -25,8 +26,8 @@ async function guard(request: NextRequest) {
   }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    SUPABASE_URL,
+    SUPABASE_KEY,
     {
       cookies: {
         getAll: () => request.cookies.getAll(),
