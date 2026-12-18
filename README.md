@@ -17,7 +17,7 @@
 
 ### 1. Supabase
 1. Створіть проєкт на [supabase.com](https://supabase.com).
-2. **SQL Editor → New query**: вставте вміст файлу `supabase/migrations/20261218000000_init.sql` і натисніть **Run**.
+2. **SQL Editor → New query**: по черзі вставте вміст файлів із `supabase/migrations/` (спершу `..._init.sql`, потім `..._grants.sql`) і натисніть **Run**.
 3. **Authentication → Sign In / Providers**: вимкніть **Allow new users to sign up**, щоб ніхто інший не міг зареєструватися.
 4. **Authentication → Users → Add user → Create new user**: вкажіть свою пошту й пароль, увімкніть **Auto Confirm User**.
 5. **Project Settings → API** (або **Data API**): скопіюйте **Project URL** і **anon / publishable key**.
