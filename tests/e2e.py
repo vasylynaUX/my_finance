@@ -121,6 +121,13 @@ async def main(width=1440, mobile=False):
         ok("нова витрата в «Хочу» з планом 900", await pg.locator(".grp", has=pg.locator("h3", has_text="Хочу")).get_by_label("План: Спортзал", exact=True).input_value() == "900")
 
         # Редагування через меню, перейменування
+        # Меню дій поверх таблиці: кожен пункт видно й можна натиснути (перевіряємо на найнижчому рядку)
+        last = pg.locator(".grp:visible").last.locator("tr[data-item]").last
+        await last.evaluate("e => e.scrollIntoView({block: 'end'})")
+        await last.get_by_role("button", name="Дії: ").click()
+        hits = await pg.evaluate("""() => [...document.querySelectorAll('.menu [role=menuitem]')].map(b => { const r = b.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!el && b.contains(el); })""")
+        ok("меню дій не обрізається таблицею", len(hits) >= 4 and all(hits), str(hits))
+        await pg.keyboard.press("Escape")
         await pg.get_by_role("button", name="Дії: Спортзал").click()
         await pg.get_by_role("menuitem", name="Перейменувати").click()
         inp = pg.get_by_label("Нова назва для Спортзал")
