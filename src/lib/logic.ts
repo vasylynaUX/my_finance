@@ -1,0 +1,142 @@
+// Розрахунки, спільні для всіх сторінок. Чисті функції: дані на вході, підсумки на виході.
+import { isoDate, parseIso, periodOf, periodRange, shiftPeriod } from "@/lib/period";
+import { chargesIn } from "@/lib/subscriptions";
+import type { Category, Debt, Group, Income, PeriodInfo, Plan, Subscription } from "@/lib/types";
+
+export type Data = {
+  groups: Group[];
+  categories: Category[];
+  plans: Plan[];
+  incomes: Income[];
+  debts: Debt[];
+  periods: PeriodInfo[];
+  subscriptions: Subscription[];
+};
+
+export const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
+
+export const periodInfo = (d: Pick<Data, "periods">, p: string): PeriodInfo =>
+  d.periods.find((x) => x.key === p) ?? { key: p, hidden_categories: [], income_carried: false };
+
+export const planOf = (d: Pick<Data, "plans">, p: string, catId: string) =>
+  d.plans.find((x) => x.period === p && x.category_id === catId);
+
+/** Чи є витрата в плані періоду. */
+export function visibleIn(d: Data, cat: Category, p: string): boolean {
+  if (cat.archived) return false;
+  if (periodInfo(d, p).hidden_categories.includes(cat.id)) return false;
+  return cat.auto || !!planOf(d, p, cat.id);
+}
+
+export const sortedGroups = (d: Pick<Data, "groups">) => [...d.groups].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
+export const sortedCats = (cs: Category[]) => [...cs].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
+
+/** Витрата, куди сходяться підписки: «Підписки» з іконкою repeat або з такою назвою. */
+export const isSubsCat = (c: Category) => c.icon === "repeat" || /підписк/i.test(c.name);
+
+export function subsCharges(subs: Subscription[], p: string) {
+  const { start, end } = periodRange(p);
+  return subs.flatMap((s) => chargesIn(s, start, end).map((date) => ({ s, date }))).sort((a, b) => a.date.localeCompare(b.date));
+}
+export const subsSum = (subs: Subscription[], p: string) => sum(subsCharges(subs, p).map((c) => c.s.price));
+
+export type Row = { cat: Category; group: Group; plan: number; fact: number; hasFact: boolean; paid: boolean; auto: boolean };
+
+/** Підсумки одного періоду: те саме бачать «План» і «Огляд». */
+export function periodTotals(d: Data, p: string) {
+  const groups = sortedGroups(d);
+  const subs = subsSum(d.subscriptions, p);
+  const rows: Row[] = [];
+  for (const g of groups) {
+    for (const cat of sortedCats(d.categories.filter((c) => c.group_id === g.id))) {
+      if (!visibleIn(d, cat, p)) continue;
+      const pl = planOf(d, p, cat.id);
+      // Поки план «Підписок» не вписано, він дорівнює сумі списань підписок у періоді.
+      const auto = isSubsCat(cat) && !(pl && pl.amount > 0) && subs > 0;
+      rows.push({
+        cat, group: g, plan: auto ? subs : pl?.amount ?? 0, fact: pl?.fact ?? 0, hasFact: pl?.fact != null,
+        paid: pl?.paid ?? false, auto,
+      });
+    }
+  }
+  const incomes = d.incomes.filter((i) => i.period === p).sort((a, b) => a.date.localeCompare(b.date) || a.sort - b.sort);
+  const received = sum(incomes.map((i) => i.received ?? 0));
+  const pending = sum(incomes.filter((i) => i.received == null).map((i) => i.expected ?? 0));
+  const expected = sum(incomes.map((i) => i.expected ?? 0));
+  // Поки дохід не надійшов, рахуємо від очікуваного.
+  const base = sum(incomes.map((i) => i.received ?? i.expected ?? 0));
+  const byExpected = pending > 0;
+  const planned = sum(rows.map((r) => r.plan));
+  const spent = sum(rows.map((r) => r.fact));
+  return { rows, groups, incomes, received, pending, expected, base, byExpected, planned, spent, free: base - planned };
+}
+
+// ——— Борги ———
+
+/** Дати платежів: перший платіж, далі щомісяця в число pay_day. */
+export function schedule(debt: Pick<Debt, "payments" | "pay_day" | "first_date">): string[] {
+  if (!debt.first_date) return [];
+  const f = parseIso(debt.first_date);
+  const out = [debt.first_date];
+  for (let i = 1; i < Math.min(debt.payments, 600); i++) {
+    const y = f.getFullYear(), m = f.getMonth() + i;
+    const last = new Date(y, m + 1, 0).getDate();
+    out.push(isoDate(new Date(y, m, Math.min(debt.pay_day, last))));
+  }
+  return out;
+}
+
+/** Суми платежів за періодами: період → сума. */
+export function scheduleByPeriod(debt: Debt): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const date of schedule(debt)) {
+    const p = periodOf(date);
+    m.set(p, (m.get(p) ?? 0) + debt.payment);
+  }
+  return m;
+}
+
+export function debtStatus(d: Data, debt: Debt, today: string) {
+  const facts = d.plans.filter((p) => p.category_id === debt.category_id);
+  const paid = sum(facts.map((p) => p.fact ?? 0));
+  const dates = schedule(debt);
+  const paidPeriods = new Set(facts.filter((p) => (p.fact ?? 0) > 0).map((p) => p.period));
+  const done = dates.filter((x) => paidPeriods.has(periodOf(x))).length;
+  const next = dates.find((x) => x >= today && !paidPeriods.has(periodOf(x))) ?? null;
+  return { paid, remaining: Math.max(0, debt.total - paid), done: Math.min(done, debt.payments), next, dates, paidPeriods };
+}
+
+// ——— Періоди для аналітики ———
+
+export function periodsBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let p = from; p <= to && out.length < 500; p = shiftPeriod(p, 1)) out.push(p);
+  return out;
+}
+
+/** Усі періоди, де є хоч якісь дані, від найдавнішого. */
+export function periodsWithData(d: Data): string[] {
+  const s = new Set<string>([...d.plans.filter((p) => p.amount > 0 || (p.fact ?? 0) > 0).map((p) => p.period), ...d.incomes.map((i) => i.period)]);
+  return [...s].sort();
+}
+
+/** Короткий підпис періоду для графіків: «18 гру – 3 січ». */
+export function shortLabel(p: string): string {
+  const M = ["січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру"];
+  const { start, end } = periodRange(p);
+  const s = parseIso(start), e = parseIso(end);
+  return s.getMonth() === e.getMonth()
+    ? `${s.getDate()}–${e.getDate()} ${M[s.getMonth()]}`
+    : `${s.getDate()} ${M[s.getMonth()]} – ${e.getDate()} ${M[e.getMonth()]}`;
+}
+
+export const plural = (n: number, one: string, few: string, many: string) =>
+  n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many;
+
+/** Розбирає введену суму: «1 200,50» → 1200.5; порожньо → null. */
+export function parseMoney(s: string): number | null {
+  const t = s.replace(/\s/g, "").replace(",", ".").replace(/₴/g, "");
+  if (!t) return null;
+  const v = Number(t);
+  return Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : null;
+}

@@ -3,40 +3,43 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BudgetProvider, useBudget } from "@/components/budget";
+import { BrandLogo } from "@/components/ui/icons";
 import { DEMO } from "@/lib/store";
 
 const NAV = [
-  { href: "/", label: "Огляд" },
   { href: "/plan", label: "План" },
-  { href: "/operations", label: "Операції" },
+  { href: "/overview", label: "Огляд" },
   { href: "/categories", label: "Категорії" },
+  { href: "/operations", label: "Операції" },
 ];
 
 function Frame({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const { signOut, toast, toastAction, ready, error } = useBudget();
+  const { signOut, toast, ready, error } = useBudget();
   return (
     <>
       <header className="top">
-        <div className="wrap">
-          <div className="brand"><i aria-hidden />Мій бюджет</div>
-          <nav className="nav" aria-label="Розділи">
+        <div className="top-in">
+          <Link href="/plan" className="brand"><BrandLogo />МІЙ БЮДЖЕТ</Link>
+          <nav className="nav" aria-label="Головне меню">
             {NAV.map((n) => (
               <Link key={n.href} href={n.href} aria-current={path === n.href ? "page" : undefined}>{n.label}</Link>
             ))}
           </nav>
-          <div className="spacer" />
-          {DEMO ? <span className="note">Демо-режим</span> : <button className="link" onClick={signOut}>Вийти</button>}
+          <div className="top-end">
+            {DEMO ? <span className="lb">Демо</span> : null}
+            <button type="button" className="linkbtn" onClick={signOut}>Вийти</button>
+          </div>
         </div>
       </header>
-      <main className="wrap" style={{ paddingBottom: 64 }}>
-        {error ? <div className="warn">Не вдалося завантажити дані: {error}</div> : null}
-        {ready ? children : <p className="note" style={{ paddingTop: 40 }}>Завантажую ваші дані…</p>}
-      </main>
+      {error ? <div className="wrap"><div className="warn" role="alert">Не вдалося завантажити дані: {error}</div></div>
+        : !ready ? <p className="wrap lb">Завантажую ваші дані…</p> : null}
+      {/* Сторінка рендериться завжди (так Next перевіряє миттєву навігацію), але видно її лише з даними. */}
+      <div hidden={!ready || !!error}>{children}</div>
       {toast ? (
-        <div className="toast" role="status">
-          <span>{toast}</span>
-          {toastAction ? <button onClick={toastAction.run}>{toastAction.label}</button> : null}
+        <div className="toast" role="status" key={toast.id}>
+          <span>{toast.msg}</span>
+          {toast.action ? <button type="button" onClick={toast.action.run}>{toast.action.label}</button> : null}
         </div>
       ) : null}
     </>

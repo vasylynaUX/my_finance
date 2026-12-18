@@ -1,44 +1,78 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { createStore, type NewSubscription, type Snapshot } from "@/lib/store";
-import { periodOf, todayIso } from "@/lib/period";
-import { GROUPS, type Category, type Group, type PeriodInfo, type Plan, type Txn } from "@/lib/types";
+import { createStore, type NewRow, type Rows, type Snapshot, type Table } from "@/lib/store";
+import { periodInfo, planOf, scheduleByPeriod, sortedCats, sortedGroups, visibleIn } from "@/lib/logic";
+import { periodOf, periodRange, samePeriodLastMonth, todayIso } from "@/lib/period";
+import { PERMANENT, STARTER, type Category, type Debt, type Group, type Income, type PeriodInfo, type Plan, type Subscription } from "@/lib/types";
 
 export type MoveMode = "move" | "copy";
+type PlanPatch = Partial<Pick<Plan, "amount" | "fact" | "paid">>;
+type Toast = { msg: string; action: { label: string; run: () => void } | null; id: number };
+
+export type ImportOptions = {
+  from: string;
+  to: string;
+  amounts: boolean;
+  composition: boolean;
+  incomes: boolean;
+  paid: boolean;
+  replace: boolean;
+};
+
+export type DebtInput = {
+  name: string;
+  icon: string;
+  total: number;
+  payments: number;
+  pay_day: number;
+  payment: number;
+  first_date: string;
+};
 
 type Ctx = Snapshot & {
   ready: boolean;
   error: string | null;
   period: string;
   setPeriod: (p: string) => void;
-  activeCategories: Category[];
-  catById: Map<string, Category>;
-  /** Групи в порядку, який вибрав користувач. */
-  groupOrder: Group[];
-  hiddenIn: (period: string) => Set<string>;
-  addCategories: (rows: { name: string; grp: Group; icon?: string }[]) => Promise<Category[]>;
+  today: string;
+  groupsSorted: Group[];
+  catsOf: (groupId: string, withArchived?: boolean) => Category[];
+  groupOf: (cat: Category) => Group | undefined;
+  debtGroup: Group | undefined;
+  // Категорії
+  addGroup: (row: { name: string; color: string; atStart: boolean }) => Promise<Group>;
+  updateGroup: (id: string, patch: Partial<Pick<Group, "name" | "color">>) => Promise<void>;
+  deleteGroup: (id: string) => Promise<void>;
+  reorderGroups: (ids: string[]) => Promise<void>;
+  // Витрати
+  addCategory: (row: { name: string; group_id: string; icon: string; auto: boolean }) => Promise<Category>;
   updateCategory: (id: string, patch: Partial<Omit<Category, "id">>) => Promise<void>;
-  reorderCategories: (order: { id: string; grp: Group }[]) => Promise<void>;
-  setGroupOrder: (order: Group[]) => Promise<void>;
-  setPlan: (period: string, categoryId: string, patch: Partial<Pick<Plan, "amount" | "paid">>) => Promise<void>;
+  archiveCategory: (id: string) => Promise<void>;
+  reorderCategories: (order: { id: string; group_id: string }[]) => Promise<void>;
+  addStarter: () => Promise<void>;
+  // План
+  setPlan: (period: string, categoryId: string, patch: PlanPatch) => Promise<void>;
   setPaid: (period: string, ids: string[], paid: boolean) => Promise<void>;
-  copyPlans: (from: string, to: string) => Promise<number>;
-  setHidden: (period: string, hidden: string[]) => Promise<void>;
-  removeFromPeriod: (period: string, ids: string[]) => Promise<() => Promise<void>>;
+  setVisible: (period: string, visible: string[]) => Promise<void>;
+  removeFromPeriod: (period: string, ids: string[]) => Promise<void>;
   movePlans: (ids: string[], from: string, to: string, mode: MoveMode) => Promise<void>;
-  addTxn: (row: Omit<Txn, "id" | "created_at" | "period">) => Promise<void>;
-  updateTxn: (id: string, patch: Partial<Omit<Txn, "id" | "created_at" | "period">>) => Promise<void>;
-  deleteTxn: (id: string) => Promise<Txn | undefined>;
-  restoreTxn: (t: Txn) => Promise<void>;
-  setExpectedIncome: (period: string, amount: number) => Promise<void>;
-  addSubscription: (row: Omit<NewSubscription, "sort">) => Promise<void>;
-  updateSubscription: (id: string, patch: Partial<NewSubscription>) => Promise<void>;
+  importPlan: (o: ImportOptions) => Promise<void>;
+  // Доходи
+  addIncome: (row: Omit<Income, "id" | "sort" | "period">) => Promise<void>;
+  updateIncome: (id: string, patch: Partial<Omit<Income, "id" | "period">>) => Promise<void>;
+  deleteIncome: (id: string) => Promise<void>;
+  carryIncomes: (period: string) => Promise<void>;
+  // Борги
+  saveDebt: (categoryId: string | null, input: DebtInput) => Promise<void>;
+  deleteDebt: (categoryId: string) => Promise<void>;
+  // Підписки
+  addSubscription: (row: Omit<Subscription, "id" | "sort">) => Promise<void>;
+  updateSubscription: (id: string, patch: Partial<Omit<Subscription, "id">>) => Promise<void>;
   deleteSubscription: (id: string) => Promise<void>;
   signOut: () => Promise<void>;
-  toast: string | null;
+  toast: Toast | null;
   showToast: (msg: string, action?: { label: string; run: () => void }) => void;
-  toastAction: { label: string; run: () => void } | null;
 };
 
 const BudgetCtx = createContext<Ctx | null>(null);
@@ -49,291 +83,351 @@ export function useBudget() {
   return c;
 }
 
-const EMPTY: Snapshot = {
-  categories: [], plans: [], txns: [], periods: [], subscriptions: [], settings: { group_order: [] }, planTools: true,
-};
-
-const NEEDS_MIGRATION = "спершу застосуйте в Supabase міграцію 20261219000000_plan_tools.sql";
+const EMPTY: Snapshot = { groups: [], categories: [], plans: [], incomes: [], debts: [], periods: [], subscriptions: [] };
+const withoutId = <T extends { id: string }>(x: T): Omit<T, "id"> => { const { id: _i, ...r } = x; void _i; return r; };
 
 export function BudgetProvider({ children }: { children: React.ReactNode }) {
   const store = useMemo(() => createStore(), []);
   const [data, setData] = useState<Snapshot>(EMPTY);
+  const dataRef = useRef<Snapshot>(EMPTY);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [period, setPeriodState] = useState(() => periodOf(todayIso()));
-  const [toast, setToast] = useState<string | null>(null);
-  const [toastAction, setToastAction] = useState<Ctx["toastAction"]>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    store.load()
-      .then((s) => { setData(s); setReady(true); })
-      .catch((e: Error) => { setError(e.message); setReady(true); });
-  }, [store]);
-
-  const setPeriod = useCallback((p: string) => setPeriodState(p), []);
-
-  const showToast = useCallback((msg: string, action?: { label: string; run: () => void }) => {
-    setToast(msg);
-    setToastAction(action ?? null);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => { setToast(null); setToastAction(null); }, 6000);
+  /** Змінює стан і одразу оновлює ref, щоб наступна дія в тому ж обробнику бачила свіжі дані. */
+  const apply = useCallback((f: (d: Snapshot) => Snapshot) => {
+    dataRef.current = f(dataRef.current);
+    setData(dataRef.current);
   }, []);
 
-  const fail = useCallback((e: unknown) => {
-    showToast(`Не вдалося зберегти: ${e instanceof Error ? e.message : "помилка"}`);
-    throw e;
-  }, [showToast]);
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    (async () => {
+      let s = await store.load();
+      // Шість постійних категорій є завжди. Якщо їх саме створила інша вкладка, база не дасть дубля — просто перечитуємо.
+      const missing = PERMANENT.filter((p) => !s.groups.some((g) => g.tag === p.tag));
+      if (missing.length) {
+        try {
+          const made = await store.insert("groups", missing.map((p) => ({
+            name: p.name, color: p.color, tag: p.tag, sort: (PERMANENT.indexOf(p) + 1) * 10,
+          })));
+          s = { ...s, groups: [...s.groups, ...made] };
+        } catch {
+          s = await store.load();
+        }
+      }
+      dataRef.current = s;
+      setData(s);
+      setReady(true);
+    })().catch((e: Error) => { setError(e.message); setReady(true); });
+  }, [store]);
+
+  const showToast = useCallback((msg: string, action?: { label: string; run: () => void }) => {
+    setToast({ msg, action: action ?? null, id: Date.now() });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 6000);
+  }, []);
 
   const value = useMemo<Ctx>(() => {
-    const activeCategories = data.categories.filter((c) => !c.archived).sort((a, b) => a.sort - b.sort);
-    const catById = new Map(data.categories.map((c) => [c.id, c]));
-    const known = new Set(GROUPS.map((g) => g.id));
-    const saved = data.settings.group_order.filter((g) => known.has(g));
-    const groupOrder = [...saved, ...GROUPS.map((g) => g.id).filter((g) => !saved.includes(g))];
-    const periodInfo = (p: string): PeriodInfo =>
-      data.periods.find((x) => x.key === p) ?? { key: p, expected_income: 0, note: "", hidden_categories: [] };
-    const hiddenIn = (p: string) => new Set(periodInfo(p).hidden_categories);
-    const needTools = () => {
-      if (!data.planTools) { showToast(`Ця дія ще недоступна: ${NEEDS_MIGRATION}.`); throw new Error("no plan tools"); }
+    const D = () => dataRef.current;
+    const fail = (e: unknown): never => {
+      showToast(`Не вдалося зберегти: ${e instanceof Error ? e.message : "помилка"}`);
+      throw e;
     };
 
-    /** Зберігає рядок періоду; без міграції не надсилає нове поле. */
-    const savePeriods = async (rows: PeriodInfo[]) => {
-      setData((d) => ({ ...d, periods: [...d.periods.filter((x) => !rows.some((r) => r.key === x.key)), ...rows] }));
-      for (const r of rows) {
-        const { hidden_categories, ...old } = r;
-        await store.upsertPeriod((data.planTools ? r : old) as PeriodInfo).catch(fail);
-        void hidden_categories;
+    // ——— Загальні операції з оптимістичним оновленням ———
+    const ins = async <T extends Table>(t: T, rows: NewRow<T>[]): Promise<Rows[T][]> => {
+      const made = await store.insert(t, rows).catch(fail);
+      apply((d) => ({ ...d, [t]: [...(d[t] as unknown as Rows[T][]), ...made] }));
+      return made;
+    };
+    const upd = async <T extends Table>(t: T, id: string, patch: Partial<NewRow<T>>) => {
+      apply((d) => ({ ...d, [t]: (d[t] as unknown as { id: string }[]).map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
+      await store.update(t, id, patch).catch(fail);
+    };
+    const del = async (t: Table, ids: string[]) => {
+      if (!ids.length) return;
+      apply((d) => ({ ...d, [t]: (d[t] as unknown as { id: string }[]).filter((x) => !ids.includes(x.id)) }));
+      await store.remove(t, ids).catch(fail);
+    };
+    const upsertPlans = async (rows: (Omit<Plan, "id" | "fact" | "paid" | "amount"> & PlanPatch)[]) => {
+      if (!rows.length) return;
+      const full = rows.map((r) => {
+        const ex = planOf(D(), r.period, r.category_id);
+        return { period: r.period, category_id: r.category_id, amount: r.amount ?? ex?.amount ?? 0, fact: r.fact !== undefined ? r.fact : ex?.fact ?? null, paid: r.paid ?? ex?.paid ?? false };
+      });
+      // Спершу показуємо зміну, потім зберігаємо.
+      apply((d) => ({
+        ...d,
+        plans: [
+          ...d.plans.filter((x) => !full.some((s) => s.period === x.period && s.category_id === x.category_id)),
+          ...full.map((f) => ({ ...f, id: planOf(d, f.period, f.category_id)?.id ?? `tmp-${f.period}-${f.category_id}` })),
+        ],
+      }));
+      const saved = await store.upsertPlans(full).catch(fail);
+      apply((d) => ({
+        ...d,
+        plans: [...d.plans.filter((x) => !saved.some((s) => s.period === x.period && s.category_id === x.category_id)), ...saved],
+      }));
+    };
+    const deletePlans = async (ps: Plan[]) => del("plans", ps.map((p) => p.id).filter((id) => !id.startsWith("tmp-")));
+    const savePeriod = async (row: PeriodInfo) => {
+      apply((d) => ({ ...d, periods: [...d.periods.filter((x) => x.key !== row.key), row] }));
+      await store.upsertPeriod(row).catch(fail);
+    };
+
+    const groupsSorted = sortedGroups(data);
+    const catsOf = (gid: string, withArchived = false) =>
+      sortedCats(data.categories.filter((c) => c.group_id === gid && (withArchived || !c.archived)));
+    const groupOf = (c: Category) => data.groups.find((g) => g.id === c.group_id);
+    const debtGroup = data.groups.find((g) => g.tag === "debt");
+
+    /** Оновлює рядки плану за графіком боргу: план = сума платежу; факт і «оплачено» лишаються. */
+    const syncDebtPlans = async (debt: Debt, old?: Debt) => {
+      const want = scheduleByPeriod(debt);
+      await upsertPlans([...want].map(([p, amount]) => ({ period: p, category_id: debt.category_id, amount })));
+      if (old) {
+        const stale = D().plans.filter((p) => p.category_id === debt.category_id && !want.has(p.period) && p.fact == null && !p.paid);
+        await deletePlans(stale);
       }
     };
 
-    const upsertPlans = async (rows: Omit<Plan, "id">[]) => {
-      if (!rows.length) return;
-      const savedRows = await store.upsertPlans(rows).catch(fail);
-      setData((d) => ({
-        ...d,
-        plans: [
-          ...d.plans.filter((x) => !savedRows.some((s) => s.period === x.period && s.category_id === x.category_id)),
-          ...savedRows,
-        ],
-      }));
-    };
-
-    const deletePlans = async (ps: Plan[]) => {
-      if (!ps.length) return;
-      const ids = new Set(ps.map((p) => p.id));
-      setData((d) => ({ ...d, plans: d.plans.filter((x) => !ids.has(x.id)) }));
-      for (const p of ps) await store.deletePlan(p.id).catch(fail);
-    };
-
     return {
-      ...data, ready, error, period, setPeriod, activeCategories, catById, groupOrder, hiddenIn,
-      toast, toastAction, showToast,
+      ...data, ready, error, period, today: todayIso(), toast, showToast,
+      setPeriod: setPeriodState, groupsSorted, catsOf, groupOf, debtGroup,
 
-      async addCategories(rows) {
-        const base = data.categories.reduce((m, c) => Math.max(m, c.sort), 0);
-        const prepared = rows.map((r, i) => {
-          const row = { name: r.name, grp: r.grp, sort: base + (i + 1) * 10 };
-          return data.planTools && r.icon ? { ...row, icon: r.icon } : row;
-        });
-        const made = await store.addCategories(prepared).catch(fail);
-        setData((d) => ({ ...d, categories: [...d.categories, ...made] }));
-        return made;
+      // ——— Категорії ———
+      async addGroup({ name, color, atStart }) {
+        const sorts = D().groups.map((g) => g.sort);
+        const sort = atStart ? Math.min(0, ...sorts) - 10 : Math.max(0, ...sorts) + 10;
+        const [g] = await ins("groups", [{ name, color, tag: null, sort }]);
+        return g;
       },
-
-      async updateCategory(id, patch) {
-        if ("icon" in patch && !data.planTools) {
-          const { icon, ...rest } = patch;
-          void icon;
-          patch = rest;
+      async updateGroup(id, patch) { await upd("groups", id, patch); },
+      async deleteGroup(id) {
+        const g = D().groups.find((x) => x.id === id);
+        if (!g || g.tag) return;
+        const active = D().categories.filter((c) => c.group_id === id && !c.archived);
+        if (active.length) {
+          showToast("Спершу перенесіть або видаліть витрати з цієї категорії");
+          throw new Error("not empty");
         }
-        setData((d) => ({ ...d, categories: d.categories.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
-        await store.updateCategory(id, patch).catch(fail);
+        // Архівні витрати лишаються в історії: переносимо їх у «Змінне».
+        const fallback = D().groups.find((x) => x.tag === "variable");
+        for (const c of D().categories.filter((c) => c.group_id === id)) {
+          if (fallback) await upd("categories", c.id, { group_id: fallback.id });
+        }
+        await del("groups", [id]);
+        showToast(`Категорію «${g.name}» видалено`);
+      },
+      async reorderGroups(ids) {
+        const ch = ids.map((id, i) => ({ id, sort: (i + 1) * 10 })).filter((x) => D().groups.find((g) => g.id === x.id)?.sort !== x.sort);
+        await Promise.all(ch.map((x) => upd("groups", x.id, { sort: x.sort })));
       },
 
-      async reorderCategories(order) {
-        const changes: { id: string; patch: Partial<Category> }[] = [];
-        order.forEach((o, i) => {
-          const c = catById.get(o.id);
-          const sort = (i + 1) * 10;
-          if (c && (c.sort !== sort || c.grp !== o.grp)) changes.push({ id: o.id, patch: { sort, grp: o.grp } });
+      // ——— Витрати ———
+      async addCategory({ name, group_id, icon, auto }) {
+        const sort = Math.max(0, ...D().categories.filter((c) => c.group_id === group_id).map((c) => c.sort)) + 10;
+        const [c] = await ins("categories", [{ name, group_id, icon, auto, sort, archived: false }]);
+        return c;
+      },
+      async updateCategory(id, patch) { await upd("categories", id, patch); },
+      async archiveCategory(id) {
+        const c = D().categories.find((x) => x.id === id);
+        if (!c) return;
+        await upd("categories", id, { archived: true });
+        showToast(`«${c.name}» видалено. В історії вона лишається`, {
+          label: "Повернути", run: () => { upd("categories", id, { archived: false }).catch(() => {}); },
         });
-        if (!changes.length) return;
-        setData((d) => ({
-          ...d,
-          categories: d.categories.map((c) => {
-            const ch = changes.find((x) => x.id === c.id);
-            return ch ? { ...c, ...ch.patch } : c;
-          }),
-        }));
-        await Promise.all(changes.map((ch) => store.updateCategory(ch.id, ch.patch))).catch(fail);
+      },
+      async reorderCategories(order) {
+        const ch: { id: string; patch: Partial<Category> }[] = [];
+        const counters = new Map<string, number>();
+        for (const o of order) {
+          const k = (counters.get(o.group_id) ?? 0) + 10;
+          counters.set(o.group_id, k);
+          const c = D().categories.find((x) => x.id === o.id);
+          if (c && (c.sort !== k || c.group_id !== o.group_id)) ch.push({ id: o.id, patch: { sort: k, group_id: o.group_id } });
+        }
+        await Promise.all(ch.map((x) => upd("categories", x.id, x.patch)));
+      },
+      async addStarter() {
+        const byTag = new Map(D().groups.map((g) => [g.tag, g.id]));
+        await ins("categories", STARTER.map((s, i) => ({
+          name: s.name, icon: s.icon, group_id: byTag.get(s.tag)!, sort: (i + 1) * 10, archived: false, auto: true,
+        })));
       },
 
-      async setGroupOrder(order) {
-        needTools();
-        setData((d) => ({ ...d, settings: { ...d.settings, group_order: order } }));
-        await store.saveSettings({ ...data.settings, group_order: order }).catch(fail);
-      },
+      // ——— План ———
+      async setPlan(p, categoryId, patch) { await upsertPlans([{ period: p, category_id: categoryId, ...patch }]); },
+      async setPaid(p, ids, paid) { await upsertPlans(ids.map((id) => ({ period: p, category_id: id, paid }))); },
 
-      async setPlan(p, categoryId, patch) {
-        const ex = data.plans.find((x) => x.period === p && x.category_id === categoryId);
-        await upsertPlans([{ period: p, category_id: categoryId, amount: ex?.amount ?? 0, paid: ex?.paid ?? false, ...patch }]);
-      },
-
-      async setPaid(p, ids, paid) {
-        await upsertPlans(ids.map((id) => {
-          const ex = data.plans.find((x) => x.period === p && x.category_id === id);
-          return { period: p, category_id: id, amount: ex?.amount ?? 0, paid };
-        }));
-      },
-
-      async copyPlans(from, to) {
-        const src = data.plans.filter((x) => x.period === from && x.amount > 0);
-        if (!src.length) return 0;
-        await upsertPlans(src.map((x) => ({ period: to, category_id: x.category_id, amount: x.amount, paid: false })));
-        return src.length;
-      },
-
-      async setHidden(p, hidden) {
-        needTools();
-        const info = periodInfo(p);
-        await savePeriods([{ ...info, hidden_categories: hidden }]);
-        // Прихована категорія не має плану в цьому періоді.
-        const hid = new Set(hidden);
-        await deletePlans(data.plans.filter((x) => x.period === p && hid.has(x.category_id)));
+      async setVisible(p, visible) {
+        const d = D();
+        const all = d.categories.filter((c) => !c.archived);
+        const vis = new Set(visible);
+        const info = periodInfo(d, p);
+        const hidden = all.filter((c) => !vis.has(c.id)).map((c) => c.id);
+        await savePeriod({ ...info, hidden_categories: hidden });
+        // Витрата без «кожного нового періоду» з'являється в періоді через рядок плану.
+        await upsertPlans(all.filter((c) => vis.has(c.id) && !c.auto && !planOf(D(), p, c.id)).map((c) => ({ period: p, category_id: c.id })));
+        await deletePlans(D().plans.filter((x) => x.period === p && !vis.has(x.category_id) && !x.fact && !x.amount && !x.paid));
       },
 
       async removeFromPeriod(p, ids) {
-        needTools();
-        const info = periodInfo(p);
-        const removed = data.plans.filter((x) => x.period === p && ids.includes(x.category_id));
-        const before = info.hidden_categories;
-        await savePeriods([{ ...info, hidden_categories: [...new Set([...before, ...ids])] }]);
+        const info = periodInfo(D(), p);
+        const removed = D().plans.filter((x) => x.period === p && ids.includes(x.category_id));
+        await savePeriod({ ...info, hidden_categories: [...new Set([...info.hidden_categories, ...ids])] });
         await deletePlans(removed);
-        return async () => {
-          await savePeriods([{ ...info, hidden_categories: before }]);
-          await upsertPlans(removed.map(({ id: _id, ...r }) => { void _id; return r; }));
-        };
+        const word = ids.length === 1 ? "витрату" : `витрати: ${ids.length}`;
+        showToast(`Прибрано з періоду ${word}`, {
+          label: "Повернути",
+          run: () => {
+            (async () => {
+              await savePeriod({ ...periodInfo(D(), p), hidden_categories: info.hidden_categories });
+              await upsertPlans(removed.map(withoutId));
+            })().catch(() => {});
+          },
+        });
       },
 
       async movePlans(ids, from, to, mode) {
-        needTools();
-        const src = data.plans.filter((x) => x.period === from && ids.includes(x.category_id));
-        await upsertPlans(src.map((x) => ({ period: to, category_id: x.category_id, amount: x.amount, paid: mode === "move" ? x.paid : false })));
-        const toInfo = periodInfo(to);
-        const rows: PeriodInfo[] = [{ ...toInfo, hidden_categories: toInfo.hidden_categories.filter((h) => !ids.includes(h)) }];
+        if (from === to) return;
+        const src = D().plans.filter((x) => x.period === from && ids.includes(x.category_id));
+        const toInfo = periodInfo(D(), to);
+        await savePeriod({ ...toInfo, hidden_categories: toInfo.hidden_categories.filter((h) => !ids.includes(h)) });
+        await upsertPlans(ids.map((id) => {
+          const s = src.find((x) => x.category_id === id);
+          return mode === "move"
+            ? { period: to, category_id: id, amount: s?.amount ?? 0, fact: s?.fact ?? null, paid: s?.paid ?? false }
+            : { period: to, category_id: id, amount: s?.amount ?? 0 };
+        }));
         if (mode === "move") {
-          const fromInfo = periodInfo(from);
-          rows.push({ ...fromInfo, hidden_categories: [...new Set([...fromInfo.hidden_categories, ...ids])] });
+          const fromInfo = periodInfo(D(), from);
+          await savePeriod({ ...fromInfo, hidden_categories: [...new Set([...fromInfo.hidden_categories, ...ids])] });
+          await deletePlans(src);
         }
-        await savePeriods(rows);
-        if (mode === "move") await deletePlans(src);
       },
 
-      async addTxn(row) {
-        const t = await store.addTxn({ ...row, period: periodOf(row.date) }).catch(fail);
-        setData((d) => ({ ...d, txns: [t, ...d.txns] }));
+      async importPlan(o) {
+        const d = D();
+        const cats = d.categories.filter((c) => !c.archived);
+        const srcVisible = cats.filter((c) => visibleIn(d, c, o.from));
+        if (o.composition) {
+          const vis = new Set(srcVisible.map((c) => c.id));
+          await savePeriod({ ...periodInfo(d, o.to), hidden_categories: cats.filter((c) => !vis.has(c.id)).map((c) => c.id) });
+          await upsertPlans(srcVisible.filter((c) => !c.auto && !planOf(D(), o.to, c.id)).map((c) => ({ period: o.to, category_id: c.id })));
+        }
+        const rows: (Omit<Plan, "id" | "fact" | "paid" | "amount"> & PlanPatch)[] = [];
+        for (const c of srcVisible) {
+          const s = planOf(d, o.from, c.id);
+          const t = planOf(D(), o.to, c.id);
+          const r: Omit<Plan, "id" | "fact" | "paid" | "amount"> & PlanPatch = { period: o.to, category_id: c.id };
+          if (o.amounts && s && s.amount > 0 && (o.replace || !t || !t.amount)) r.amount = s.amount;
+          if (o.paid && s && (o.replace || !t?.paid)) r.paid = s.paid;
+          if (r.amount !== undefined || r.paid !== undefined) rows.push(r);
+        }
+        await upsertPlans(rows);
+        if (o.incomes) {
+          const src = d.incomes.filter((i) => i.period === o.from && i.kind === "period");
+          const existing = D().incomes.filter((i) => i.period === o.to && i.kind === "period");
+          if (o.replace) await del("incomes", existing.filter((i) => i.received == null).map((i) => i.id));
+          if (o.replace || !existing.length) {
+            const start = periodRange(o.to).start;
+            await ins("incomes", src.map((i) => ({
+              period: o.to, name: i.name, date: start, expected: i.received ?? i.expected, received: null, kind: "period" as const, sort: i.sort,
+            })));
+          }
+          await savePeriod({ ...periodInfo(D(), o.to), income_carried: true });
+        }
       },
 
-      async updateTxn(id, patch) {
-        const full = patch.date ? { ...patch, period: periodOf(patch.date) } : patch;
-        setData((d) => ({ ...d, txns: d.txns.map((t) => (t.id === id ? { ...t, ...full } : t)) }));
-        await store.updateTxn(id, full).catch(fail);
+      // ——— Доходи ———
+      async addIncome(row) {
+        const sort = Math.max(0, ...D().incomes.map((i) => i.sort)) + 10;
+        await ins("incomes", [{ ...row, period: periodOf(row.date), sort }]);
+      },
+      async updateIncome(id, patch) {
+        await upd("incomes", id, patch.date ? { ...patch, period: periodOf(patch.date) } : patch);
+      },
+      async deleteIncome(id) {
+        const i = D().incomes.find((x) => x.id === id);
+        if (!i) return;
+        await del("incomes", [id]);
+        showToast(`Дохід «${i.name}» видалено`, {
+          label: "Повернути", run: () => { ins("incomes", [withoutId(i)]).catch(() => {}); },
+        });
+      },
+      async carryIncomes(p) {
+        const d = D();
+        const info = periodInfo(d, p);
+        if (info.income_carried) return;
+        if (d.incomes.some((i) => i.period === p && i.kind === "period")) {
+          await savePeriod({ ...info, income_carried: true });
+          return;
+        }
+        const prev = d.incomes.filter((i) => i.period === samePeriodLastMonth(p) && i.kind === "period");
+        if (!prev.length) return;
+        await savePeriod({ ...info, income_carried: true });
+        const start = periodRange(p).start;
+        await ins("incomes", prev.map((i) => ({
+          period: p, name: i.name, date: start, expected: i.received ?? i.expected, received: null, kind: "period" as const, sort: i.sort,
+        })));
       },
 
-      async deleteTxn(id) {
-        const t = data.txns.find((x) => x.id === id);
-        setData((d) => ({ ...d, txns: d.txns.filter((x) => x.id !== id) }));
-        await store.deleteTxn(id).catch(fail);
-        return t;
+      // ——— Борги ———
+      async saveDebt(categoryId, input) {
+        const g = D().groups.find((x) => x.tag === "debt");
+        if (!g) return;
+        let catId = categoryId;
+        if (catId) {
+          const c = D().categories.find((x) => x.id === catId)!;
+          const patch: Partial<Category> = { auto: false };
+          if (input.name !== c.name) patch.name = input.name;
+          if (input.icon && input.icon !== c.icon) patch.icon = input.icon;
+          await upd("categories", catId, patch);
+        } else {
+          const sort = Math.max(0, ...D().categories.filter((c) => c.group_id === g.id).map((c) => c.sort)) + 10;
+          const [c] = await ins("categories", [{ name: input.name, group_id: g.id, icon: input.icon || "card", auto: false, sort, archived: false }]);
+          catId = c.id;
+        }
+        const fields = { total: input.total, payments: input.payments, pay_day: input.pay_day, payment: input.payment, first_date: input.first_date };
+        const old = D().debts.find((x) => x.category_id === catId);
+        if (old) {
+          await upd("debts", old.id, fields);
+          await syncDebtPlans({ ...old, ...fields }, old);
+        } else {
+          const [debt] = await ins("debts", [{ category_id: catId!, ...fields }]);
+          await syncDebtPlans(debt);
+        }
+      },
+      async deleteDebt(categoryId) {
+        const debt = D().debts.find((x) => x.category_id === categoryId);
+        if (debt) await del("debts", [debt.id]);
+        // Майбутні платежі без факту прибираємо; історія сплат лишається.
+        await deletePlans(D().plans.filter((p) => p.category_id === categoryId && p.fact == null && !p.paid));
+        await upd("categories", categoryId, { archived: true });
+        showToast("Борг видалено. Сплачені платежі лишаються в історії");
       },
 
-      async restoreTxn(t) {
-        const { id: _id, created_at: _c, ...rest } = t;
-        void _id; void _c;
-        const n = await store.addTxn(rest).catch(fail);
-        setData((d) => ({ ...d, txns: [n, ...d.txns] }));
-      },
-
-      async setExpectedIncome(p, amount) {
-        await savePeriods([{ ...periodInfo(p), expected_income: amount }]);
-      },
-
+      // ——— Підписки ———
       async addSubscription(row) {
-        needTools();
-        const sort = data.subscriptions.reduce((m, s) => Math.max(m, s.sort), 0) + 10;
-        const n = await store.addSubscription({ ...row, sort }).catch(fail);
-        setData((d) => ({ ...d, subscriptions: [...d.subscriptions, n] }));
+        const sort = Math.max(0, ...D().subscriptions.map((s) => s.sort)) + 10;
+        await ins("subscriptions", [{ ...row, sort }]);
       },
-
-      async updateSubscription(id, patch) {
-        needTools();
-        setData((d) => ({ ...d, subscriptions: d.subscriptions.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
-        await store.updateSubscription(id, patch).catch(fail);
-      },
-
-      async deleteSubscription(id) {
-        needTools();
-        setData((d) => ({ ...d, subscriptions: d.subscriptions.filter((s) => s.id !== id) }));
-        await store.deleteSubscription(id).catch(fail);
-      },
+      async updateSubscription(id, patch) { await upd("subscriptions", id, patch); },
+      async deleteSubscription(id) { await del("subscriptions", [id]); },
 
       async signOut() {
         await store.signOut();
         window.location.assign(new URL("/login", window.location.origin).href);
       },
     };
-  }, [data, ready, error, period, setPeriod, store, fail, toast, toastAction, showToast]);
+  }, [data, ready, error, period, store, toast, showToast, apply]);
 
   return <BudgetCtx.Provider value={value}>{children}</BudgetCtx.Provider>;
-}
-
-/** Підсумки для набору періодів (один період або обидва періоди місяця). */
-export function useTotals(periods: string[]) {
-  const { plans, txns, periods: infos, activeCategories, catById } = useBudget();
-  return useMemo(() => {
-    const set = new Set(periods);
-    const inPeriod = txns.filter((t) => set.has(t.period));
-    const expenses = inPeriod.filter((t) => t.kind === "expense");
-    const incomeFact = inPeriod.filter((t) => t.kind === "income").reduce((s, t) => s + t.amount, 0);
-    const incomeExpected = infos.filter((p) => set.has(p.key)).reduce((s, p) => s + p.expected_income, 0);
-    const pl = plans.filter((p) => set.has(p.period));
-
-    const planBy = new Map<string, number>();
-    const paidBy = new Map<string, boolean>();
-    for (const p of pl) {
-      planBy.set(p.category_id, (planBy.get(p.category_id) ?? 0) + p.amount);
-      paidBy.set(p.category_id, (paidBy.get(p.category_id) ?? true) && p.paid);
-    }
-    const factBy = new Map<string, number>();
-    let uncategorized = 0;
-    for (const t of expenses) {
-      if (t.category_id && catById.has(t.category_id)) {
-        factBy.set(t.category_id, (factBy.get(t.category_id) ?? 0) + t.amount);
-      } else uncategorized += t.amount;
-    }
-
-    // Категорія прихована, якщо її сховали в кожному з вибраних періодів.
-    const hiddenSets = periods.map((k) => new Set(infos.find((p) => p.key === k)?.hidden_categories ?? []));
-    const hidden = (id: string) => hiddenSets.length > 0 && hiddenSets.every((s) => s.has(id));
-
-    // Активні не приховані категорії плюс будь-які, по яких у періоді є план чи факт.
-    const ids = new Set([
-      ...activeCategories.filter((c) => !hidden(c.id)).map((c) => c.id),
-      ...[...planBy.keys()].filter((k) => (planBy.get(k) ?? 0) > 0 || !hidden(k)),
-      ...factBy.keys(),
-    ]);
-    const rows = [...ids]
-      .map((id) => catById.get(id))
-      .filter((c): c is NonNullable<typeof c> => !!c)
-      .sort((a, b) => a.sort - b.sort)
-      .map((c) => ({ cat: c, plan: planBy.get(c.id) ?? 0, fact: factBy.get(c.id) ?? 0, paid: paidBy.get(c.id) ?? false }));
-
-    const planned = rows.reduce((s, r) => s + r.plan, 0);
-    const spent = expenses.reduce((s, t) => s + t.amount, 0);
-    const income = incomeFact > 0 ? incomeFact : incomeExpected;
-
-    return { rows, planned, spent, income, incomeFact, incomeExpected, uncategorized, expenses, inPeriod };
-  }, [periods, plans, txns, infos, activeCategories, catById]);
 }

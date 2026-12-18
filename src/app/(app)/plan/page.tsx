@@ -1,269 +1,207 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useBudget, useTotals } from "@/components/budget";
-import { MoneyInput } from "@/components/money-input";
+import { useEffect, useState } from "react";
+import { useBudget } from "@/components/budget";
 import { PeriodBar } from "@/components/period-bar";
-import { CategoryPicker } from "@/components/plan/category-picker";
+import { DebtForm } from "@/components/plan/debt-form";
+import { ImportDialog, MoveDialog, PeriodPicker } from "@/components/plan/dialogs";
 import { ExpenseForm } from "@/components/plan/expense-form";
-import { CatIcon, Ui, iconFor } from "@/components/plan/icons";
-import { MoveDialog } from "@/components/plan/move-dialog";
+import { IncomeForm } from "@/components/plan/income-form";
 import { Subscriptions } from "@/components/plan/subscriptions";
-import { StarterCategories } from "@/components/starter";
+import { useDnd } from "@/components/ui/dnd";
+import { CatIcon, Ui, iconFor } from "@/components/ui/icons";
+import { Chip, Menu, MoneyCell } from "@/components/ui/kit";
 import { money } from "@/lib/format";
-import { daysLeft, periodLabel, samePeriodLastMonth } from "@/lib/period";
-import { GROUPS, type Category, type Group } from "@/lib/types";
+import { debtStatus, periodTotals, plural, type Row } from "@/lib/logic";
+import { daysLeft, parseIso, periodOf } from "@/lib/period";
+import type { Category, Group, Income } from "@/lib/types";
 
 type Dialog =
   | { kind: "picker" }
-  | { kind: "create"; group?: Group }
-  | { kind: "edit"; cat: Category }
-  | { kind: "move"; ids: string[] };
+  | { kind: "import" }
+  | { kind: "expense"; cat?: Category; groupId?: string }
+  | { kind: "move"; ids: string[] }
+  | { kind: "income"; income?: Income }
+  | { kind: "debt"; categoryId?: string };
 
-type Drop = { kind: "cat"; id: string; before: boolean } | { kind: "group"; id: Group; before: boolean } | null;
-type Drag = { kind: "cat" | "group"; id: string } | null;
-
-const plural = (n: number, one: string, few: string, many: string) =>
-  n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many;
+const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
+const MONTHS = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
+const shortDay = (iso: string) => { const d = parseIso(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 
 export default function PlanPage() {
   const b = useBudget();
-  const {
-    period, periods, plans, categories, activeCategories, groupOrder, setPlan, setPaid, copyPlans,
-    setExpectedIncome, showToast, removeFromPeriod, reorderCategories, setGroupOrder, updateCategory, planTools,
-  } = b;
-  const t = useTotals([period]);
+  const { period, today, categories, groupsSorted, catsOf, setPlan, setPaid, removeFromPeriod, carryIncomes, updateIncome,
+    deleteIncome, reorderGroups, reorderCategories, updateCategory, showToast, addStarter, debts } = b;
+  const t = periodTotals(b, period);
 
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [menu, setMenu] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [drag, setDrag] = useState<Drag>(null);
-  const [drop, setDrop] = useState<Drop>(null);
-  const dropRef = useRef<Drop>(null);
-
-  // Вибір скидається при зміні періоду.
   const [selPeriod, setSelPeriod] = useState(period);
   if (selPeriod !== period) { setSelPeriod(period); setSelected(new Set()); }
 
+  // Зарплата й аванс у новому періоді підставляються з того самого періоду минулого місяця.
   useEffect(() => {
-    if (!menu) return;
-    const close = (e: PointerEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent && e.key !== "Escape") return;
-      if (e instanceof PointerEvent && (e.target as HTMLElement).closest?.(".pl-menu-wrap")) return;
-      setMenu(null);
-    };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
-  }, [menu]);
+    if (period >= periodOf(today)) carryIncomes(period).catch(() => {});
+  }, [period, today, carryIncomes]);
 
-  if (!activeCategories.length) return <StarterCategories />;
-
-  const expected = periods.find((p) => p.key === period)?.expected_income ?? 0;
-  const prev = samePeriodLastMonth(period);
-  const prevHas = plans.some((p) => p.period === prev && p.amount > 0);
-  const thisHas = plans.some((p) => p.period === period && p.amount > 0);
-  const free = t.income - t.planned;
-  const left = daysLeft(period);
-  const pct = (n: number) => (t.income > 0 ? Math.round((n / t.income) * 100) : 0);
-  const rows = t.rows;
-  const visibleIds = rows.map((r) => r.cat.id);
-  const byGroup = (g: Group) => rows.filter((r) => r.cat.grp === g);
-  const groupSum = (g: Group) => byGroup(g).reduce((s, r) => s + r.plan, 0);
-  const barBase = Math.max(t.income, t.planned, 1);
-  const quick = rows.filter((r) => r.cat.grp === "savings" || r.cat.grp === "debt").slice(0, 3);
-  const selIds = [...selected].filter((id) => visibleIds.includes(id));
-  const selPlan = selIds.reduce((s, id) => s + (rows.find((r) => r.cat.id === id)?.plan ?? 0), 0);
-
-  const toggleSel = (ids: string[], on: boolean) => setSelected((prevSel) => {
-    const n = new Set(prevSel);
-    for (const id of ids) { if (on) n.add(id); else n.delete(id); }
-    return n;
+  // Порядок: усі витрати (і приховані в цьому періоді), щоб перетягування не збивало порядок деінде.
+  const order = {
+    groups: groupsSorted.map((g) => g.id),
+    items: groupsSorted.flatMap((g) => catsOf(g.id).map((c) => ({ id: c.id, group_id: g.id }))),
+  };
+  const dnd = useDnd(order, (next, drag) => {
+    if (drag.kind === "group") reorderGroups(next.groups).catch(() => {});
+    else reorderCategories(next.items).catch(() => {});
   });
 
-  async function addFree(catId: string, name: string) {
-    const cur = rows.find((r) => r.cat.id === catId)?.plan ?? 0;
+  const hasAny = categories.some((c) => !c.archived);
+  if (!hasAny) {
+    return (
+      <main className="wrap">
+        <PeriodBar />
+        <section className="card pad" style={{ alignItems: "flex-start" }}>
+          <h2>Почнімо з витрат</h2>
+          <p className="lb" style={{ margin: 0, lineHeight: 1.5 }}>Додайте стартовий набір (оренда, зв&apos;язок, продукти, борги, накопичення…) або створіть першу витрату самі. Усе можна змінити пізніше.</p>
+          <div className="row">
+            <button type="button" className="btn pri" onClick={() => addStarter().catch(() => {})}>Додати стартовий набір</button>
+            <button type="button" className="btn" onClick={() => setDialog({ kind: "expense" })}><Ui k="plus" />Створити витрату</button>
+          </div>
+        </section>
+        {dialog?.kind === "expense" ? <ExpenseForm period={period} onClose={() => setDialog(null)} /> : null}
+      </main>
+    );
+  }
+
+  const rows = t.rows;
+  const visibleIds = rows.map((r) => r.cat.id);
+  const selIds = [...selected].filter((id) => visibleIds.includes(id));
+  const selPlan = rows.filter((r) => selIds.includes(r.cat.id)).reduce((s, r) => s + r.plan, 0);
+  const toggleSel = (ids: string[], on: boolean) => setSelected((prev) => {
+    const n = new Set(prev);
+    ids.forEach((id) => (on ? n.add(id) : n.delete(id)));
+    return n;
+  });
+  const left = daysLeft(period, today);
+  const groupSum = (g: Group) => rows.filter((r) => r.group.id === g.id).reduce((s, r) => s + r.plan, 0);
+  const barBase = Math.max(t.base, t.planned, 1);
+  const quick = [...rows.filter((r) => r.group.tag === "savings"), ...rows.filter((r) => r.group.tag === "debt")].slice(0, 3);
+
+  async function addFree(r: Row) {
+    const before = r.plan;
     try {
-      await setPlan(period, catId, { amount: cur + free });
-      showToast(`${money(free)} додано в «${name}»`, { label: "Скасувати", run: () => { setPlan(period, catId, { amount: cur }).catch(() => {}); } });
+      await setPlan(period, r.cat.id, { amount: before + t.free });
+      showToast(`${money(t.free)} додано в «${r.cat.name}»`, { label: "Скасувати", run: () => { setPlan(period, r.cat.id, { amount: before }).catch(() => {}); } });
     } catch {}
   }
 
-  async function removeIds(ids: string[]) {
-    try {
-      const undo = await removeFromPeriod(period, ids);
-      setSelected(new Set());
-      showToast(`Прибрано з періоду: ${ids.length} ${plural(ids.length, "витрата", "витрати", "витрат")}`, { label: "Повернути", run: () => { undo().catch(() => {}); } });
-    } catch {}
+  function rename(cat: Category, name: string) {
+    setRenaming(null);
+    const n = name.trim();
+    if (n && n !== cat.name) updateCategory(cat.id, { name: n }).then(() => showToast(`Перейменовано на «${n}»`)).catch(() => {});
   }
 
-  // ——— Перетягування: мишею, пальцем або стрілками з клавіатури ———
-  const fullOrder = () => [...categories].sort((a, c) => a.sort - c.sort);
-
-  function applyCatDrop(id: string, target: Drop) {
-    if (!target) return;
-    const list = fullOrder().filter((c) => c.id !== id);
-    const moving = categories.find((c) => c.id === id);
-    if (!moving) return;
-    let grp: Group = moving.grp;
-    let at = list.length;
-    if (target.kind === "cat") {
-      if (target.id === id) return;
-      const i = list.findIndex((c) => c.id === target.id);
-      grp = list[i].grp;
-      at = target.before ? i : i + 1;
-    } else {
-      grp = target.id;
-      const last = list.map((c) => c.grp).lastIndexOf(grp);
-      at = last >= 0 ? last + 1 : list.length;
-    }
-    list.splice(at, 0, { ...moving, grp });
-    reorderCategories(list.map((c) => ({ id: c.id, grp: c.grp }))).catch(() => {});
-  }
-
-  function applyGroupDrop(id: Group, target: Drop) {
-    if (!target || target.kind !== "group" || target.id === id) return;
-    const order = groupOrder.filter((g) => g !== id);
-    const i = order.indexOf(target.id);
-    order.splice(target.before ? i : i + 1, 0, id);
-    setGroupOrder(order).catch(() => {});
-  }
-
-  function startDrag(e: React.PointerEvent, kind: "cat" | "group", id: string) {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const el = e.currentTarget as HTMLElement;
-    el.setPointerCapture(e.pointerId);
-    setDrag({ kind, id });
-    setMenu(null);
-    const move = (ev: PointerEvent) => {
-      if (ev.clientY < 70) window.scrollBy(0, -14);
-      else if (ev.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
-      const under = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
-      let next: Drop = null;
-      if (kind === "cat") {
-        const row = under?.closest<HTMLElement>("[data-cat]");
-        const grp = under?.closest<HTMLElement>("[data-group]");
-        if (row) {
-          const r = row.getBoundingClientRect();
-          next = { kind: "cat", id: row.dataset.cat!, before: ev.clientY < r.top + r.height / 2 };
-        } else if (grp) next = { kind: "group", id: grp.dataset.group as Group, before: false };
-      } else {
-        const grp = under?.closest<HTMLElement>("[data-group]");
-        if (grp) {
-          const r = grp.getBoundingClientRect();
-          next = { kind: "group", id: grp.dataset.group as Group, before: ev.clientY < r.top + r.height / 2 };
-        }
-      }
-      dropRef.current = next;
-      setDrop(next);
-    };
-    const up = () => {
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-      const target = dropRef.current;
-      if (kind === "cat") applyCatDrop(id, target); else applyGroupDrop(id as Group, target);
-      dropRef.current = null;
-      setDrag(null);
-      setDrop(null);
-    };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-  }
-
-  function keyMove(e: React.KeyboardEvent, kind: "cat" | "group", id: string) {
-    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-    e.preventDefault();
-    const up = e.key === "ArrowUp";
-    if (kind === "group") {
-      const i = groupOrder.indexOf(id as Group);
-      const j = up ? i - 1 : i + 1;
-      if (j < 0 || j >= groupOrder.length) return;
-      applyGroupDrop(id as Group, { kind: "group", id: groupOrder[j], before: up });
-      return;
-    }
-    const ordered = groupOrder.flatMap((g) => byGroup(g).map((r) => r.cat.id));
-    const i = ordered.indexOf(id);
-    const j = up ? i - 1 : i + 1;
-    if (j < 0 || j >= ordered.length) return;
-    applyCatDrop(id, { kind: "cat", id: ordered[j], before: up });
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-grip="${id}"]`)?.focus());
-  }
-
-  const grip = (kind: "cat" | "group", id: string, label: string) => (
-    <button type="button" className="pl-grip" data-grip={id} aria-label={`Перетягнути: ${label}. Стрілки вгору й вниз змінюють порядок`}
-      onPointerDown={(e) => startDrag(e, kind, id)} onKeyDown={(e) => keyMove(e, kind, id)}>
-      <Ui k="grip" />
-    </button>
-  );
+  const debtSub = (r: Row) => {
+    const debt = debts.find((d) => d.category_id === r.cat.id);
+    if (!debt) return null;
+    const st = debtStatus(b, debt, today);
+    const k = st.dates.findIndex((x) => periodOf(x) === period);
+    return k >= 0
+      ? `платіж ${k + 1} з ${debt.payments} · лишилось ${money(st.remaining)}`
+      : `борг ${money(debt.total)} · лишилось ${money(st.remaining)}${st.next ? ` · наступний ${shortDay(st.next)}` : ""}`;
+  };
 
   return (
-    <>
-      <div className="pl-head">
-        <PeriodBar />
-        {prevHas ? (
-          <button className="pl-btn" onClick={async () => {
-            try { const n = await copyPlans(prev, period); showToast(`Скопійовано ${n} рядків плану з ${periodLabel(prev)}`); } catch {}
-          }}>
-            <Ui k="copy" />{thisHas ? "Підставити" : "Скопіювати"} план з {periodLabel(prev)}
-          </button>
-        ) : null}
-      </div>
+    <main className="wrap">
+      <PeriodBar right={
+        <button type="button" className="btn" aria-haspopup="dialog" onClick={() => setDialog({ kind: "import" })}>
+          <Ui k="copy" />Перенести план<Ui k="chevron" />
+        </button>
+      } />
 
-      {!planTools ? (
-        <div className="warn">
-          Частина нових можливостей (іконки, категорії періоду, перенесення, порядок груп, підписки) запрацює після оновлення бази:
-          застосуйте в Supabase файл <code>supabase/migrations/20261219000000_plan_tools.sql</code>.
+      <section className="tiles" aria-label="Підсумок періоду">
+        <div className="card tile">
+          <span className="k">Бюджет</span>
+          <span className="v">{money(t.received)}</span>
+          <span className="h">отримано{t.pending > 0 ? ` · очікується ${money(t.pending)}` : ""}</span>
         </div>
-      ) : null}
-
-      <section className="pl-tiles" aria-label="Підсумок періоду">
-        <div className="pl-tile">
-          <label className="pl-k" htmlFor="income">Очікуваний дохід, ₴</label>
-          <MoneyInput id="income" label="Очікуваний дохід" value={expected} onSave={(n) => setExpectedIncome(period, n).catch(() => {})} />
+        <div className="card tile">
+          <span className="k">Заплановано</span>
+          <span className="v">{money(t.planned)}</span>
+          <span className="h">{t.base > 0 ? `${pct(t.planned, t.base)}% ${t.byExpected ? "очікуваного доходу" : "доходу"}` : "дохід ще не вписано"}</span>
         </div>
-        <div className="pl-tile">
-          <span className="pl-k">Заплановано</span>
-          <span className="pl-v">{money(t.planned)}</span>
-          <span className="pl-h">{t.income > 0 ? `${pct(t.planned)}% доходу` : "дохід не вказано"}</span>
+        <div className={`card tile ${t.free < 0 ? "over" : "free"}`}>
+          <span className="k">{t.free < 0 ? "План більший за дохід" : "Ще не розподілено"}
+            {t.byExpected ? <Chip color={t.free < 0 ? "#FFB4A8" : "#8FD9B6"} bg={t.free < 0 ? "#3A2222" : "#1F3A2E"}>за очікуваним доходом</Chip> : null}</span>
+          <span className="v">{money(Math.abs(t.free))}</span>
+          <span className="h">{t.free < 0 ? "зменште план якоїсь витрати" : t.base > 0 ? `${pct(t.free, t.base)}% доходу вільні` : "додайте дохід періоду"}</span>
         </div>
-        <div className={`pl-tile ${free < 0 ? "bad" : "free"}`}>
-          <span className="pl-k">{free < 0 ? "План більший за дохід" : "Ще не розподілено"}</span>
-          <span className="pl-v">{money(Math.abs(free))}</span>
-          <span className="pl-h">{free < 0 ? "зменште якусь категорію" : t.income > 0 ? `${pct(free)}% доходу вільні` : "вкажіть дохід"}</span>
-        </div>
-        <div className="pl-tile">
-          <span className="pl-k">Витрачено</span>
-          <span className="pl-v">{money(t.spent)}</span>
-          <span className="pl-h">{t.planned > 0 ? `${Math.round((t.spent / t.planned) * 100)}% від плану` : "плану ще немає"}</span>
+        <div className="card tile">
+          <span className="k">Витрачено</span>
+          <span className="v">{money(t.spent)}</span>
+          <span className="h">сума фактів · {pct(t.spent, t.planned)}% від плану</span>
         </div>
       </section>
 
-      <section className="pl-card" aria-labelledby="dist-title">
-        <div className="pl-card-head">
-          <h2 id="dist-title" style={{ flex: 1 }}>Куди йде дохід</h2>
-          <span className="note">{money(t.planned)} з {money(t.income)}</span>
+      <section className="card" aria-labelledby="inc-title" style={{ position: "relative", padding: "12px 20px" }}>
+        <details>
+          <summary className="row" style={{ minHeight: 44, paddingRight: 170 }}>
+            <span className="chev"><Ui k="chevron" /></span>
+            <h2 id="inc-title">Доходи періоду</h2>
+            <span className="lb">{t.incomes.length} {plural(t.incomes.length, "дохід", "доходи", "доходів")} · очікується {money(t.expected)} · отримано {money(t.received)}</span>
+          </summary>
+          <div style={{ paddingTop: 8 }}>
+            {t.incomes.length ? (
+              <div className="scroll-x">
+                <table className="t" style={{ minWidth: 560 }}>
+                  <thead><tr><th className="l" style={{ width: "38%" }}>Дохід</th><th className="l" style={{ width: "18%" }}>Дата</th><th style={{ width: "18%" }}>Очікувано, ₴</th><th style={{ width: "18%" }}>Отримано, ₴</th><th style={{ width: "8%" }}><span className="sr">Дії</span></th></tr></thead>
+                  <tbody>
+                    {t.incomes.map((i) => (
+                      <tr key={i.id}>
+                        <th scope="row"><span className="name"><span className="inc-ico"><Ui k="up" size={18} /></span>
+                          <span>{i.name}<small>{i.kind === "period" ? `підставляється в новий період` : "додатковий дохід"}</small></span></span></th>
+                        <td className="l">{shortDay(i.date)}</td>
+                        <td><MoneyCell label={`Очікувано: ${i.name}`} value={i.expected} nullable placeholder="—"
+                          onSave={(v) => { updateIncome(i.id, { expected: v }).catch(() => {}); }} /></td>
+                        <td><MoneyCell label={`Отримано: ${i.name}`} value={i.received} nullable placeholder="—"
+                          onSave={(v) => { updateIncome(i.id, { received: v }).catch(() => {}); }} /></td>
+                        <td className="c"><Menu label={`Дії: ${i.name}`} items={[
+                          { label: "Змінити", icon: "pen", run: () => setDialog({ kind: "income", income: i }) },
+                          "sep",
+                          { label: "Видалити", icon: "trash", danger: true, run: () => { deleteIncome(i.id).catch(() => {}); } },
+                        ]} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="empty" style={{ padding: "8px 0" }}>Доходів у цьому періоді ще немає. Додайте зарплату, аванс чи інший дохід.</p>}
+            <p className="lb" style={{ margin: "10px 0 4px" }}>Кожен запис потрапляє в «Операції».</p>
+          </div>
+        </details>
+        <button type="button" className="btn" style={{ position: "absolute", top: 12, right: 20, height: 40 }} onClick={() => setDialog({ kind: "income" })}>
+          <Ui k="plus" />Додати дохід
+        </button>
+      </section>
+
+      <section className="card pad" aria-label="Розподіл доходу">
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <h2>Куди йде дохід</h2>
+          <span className="lb">{money(t.planned)} з {money(t.base)}</span>
         </div>
-        <div className="pl-dist" role="img"
-          aria-label={groupOrder.map((g) => `${GROUPS.find((x) => x.id === g)?.label} ${money(groupSum(g))}`).join(", ") + (free > 0 ? `, не розподілено ${money(free)}` : "")}>
-          {groupOrder.map((g) => groupSum(g) > 0
-            ? <span key={g} style={{ width: `${(groupSum(g) / barBase) * 100}%`, background: `var(--g-${g})` }} />
-            : null)}
-          {free > 0 ? <span className="rest" style={{ flex: 1 }} /> : null}
+        <div className="dist" role="img" aria-label={groupsSorted.map((g) => `${g.name} ${money(groupSum(g))}`).join(", ") + (t.free > 0 ? `, не розподілено ${money(t.free)}` : "")}>
+          {groupsSorted.map((g) => groupSum(g) > 0 ? <div key={g.id} style={{ width: `${(groupSum(g) / barBase) * 100}%`, background: g.color }} /> : null)}
+          {t.free > 0 ? <div className="rest" /> : null}
         </div>
-        <div className="pl-legend">
-          {groupOrder.map((g) => (
-            <span key={g}><i style={{ background: `var(--g-${g})` }} />{GROUPS.find((x) => x.id === g)?.label} {money(groupSum(g))}</span>
-          ))}
+        <div className="legend">
+          {groupsSorted.map((g) => <span key={g.id}><i style={{ background: g.color }} />{g.name} {money(groupSum(g))}</span>)}
         </div>
-        {free > 0 && quick.length ? (
-          <div className="pl-quick">
-            <span>Вільні <b className="st-ok">{money(free)}</b> — куди відкласти?</span>
+        {t.free > 0 && quick.length ? (
+          <div className="quick">
+            <span style={{ fontSize: 14, color: "#C9CBD1", marginRight: 4 }}>Вільні <b className="ok-t">{money(t.free)}</b> — куди відкласти?</span>
             {quick.map((r) => (
-              <button key={r.cat.id} type="button" className={`pl-btn small ${r.cat.grp}`} onClick={() => addFree(r.cat.id, r.cat.name)}>
+              <button key={r.cat.id} type="button" className="btn" onClick={() => addFree(r)}
+                style={{ height: 40, borderColor: `${r.group.color}55`, background: `${r.group.color}1A`, color: r.group.color }}>
                 + {r.cat.name}
               </button>
             ))}
@@ -271,152 +209,158 @@ export default function PlanPage() {
         ) : null}
       </section>
 
-      <div className="pl-layout">
-        <div className="pl-main">
-          <div className="pl-toolbar">
-            <h2>План на період</h2>
-            <span className="note pl-hint">{rows.length} {plural(rows.length, "витрата", "витрати", "витрат")} · тягніть за <Ui k="grip" size={12} /> щоб змінити порядок</span>
-            <div className="pl-toolbar-btns">
-              <button type="button" className="pl-btn" onClick={() => setDialog({ kind: "picker" })}>
-                <Ui k="filter" />Категорії періоду<span className="pl-badge">{rows.length}</span>
+      <div className="plan-grid">
+        <div className="plan-head">
+          <div className="toolbar">
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <h2>План на період</h2>
+              <span className="lb">{rows.length} {plural(rows.length, "витрата", "витрати", "витрат")} · тягніть за <Ui k="grip" size={12} /> щоб змінити порядок</span>
+            </div>
+            <div className="row" style={{ marginLeft: "auto" }}>
+              <button type="button" className="btn" style={{ padding: "0 12px" }} aria-label={`Витрати періоду: вибрано ${rows.length}`} title="Витрати періоду"
+                onClick={() => setDialog({ kind: "picker" })}>
+                <Ui k="filter" size={18} /><span className="badge">{rows.length}</span>
               </button>
-              <button type="button" className="pl-btn pri" onClick={() => setDialog({ kind: "create" })}>
-                <Ui k="plus" stroke={2.4} />Створити витрату
-              </button>
+              <button type="button" className="btn pri" onClick={() => setDialog({ kind: "expense" })}><Ui k="plus" stroke={2.4} />Створити витрату</button>
             </div>
           </div>
-
           {selIds.length ? (
-            <div className="pl-bulk" role="region" aria-label="Дії з вибраними витратами">
-              <span><b>Вибрано {selIds.length}</b> · план {money(selPlan)}</span>
-              <button type="button" className="pl-btn small" onClick={() => setDialog({ kind: "move", ids: selIds })}><Ui k="arrow" />Перенести в інший період</button>
-              <button type="button" className="pl-btn small" onClick={() => { setPaid(period, selIds, true).then(() => setSelected(new Set())).catch(() => {}); }}><Ui k="check" />Позначити оплаченими</button>
-              <button type="button" className="pl-btn small danger" onClick={() => removeIds(selIds)}><Ui k="trash" />Прибрати з періоду</button>
-              <button type="button" className="link" style={{ marginLeft: "auto" }} onClick={() => setSelected(new Set())}>Скасувати вибір</button>
+            <div className="bulk" role="region" aria-label="Дії з вибраними витратами">
+              <span className="what"><b>Вибрано {selIds.length}</b><span> · план {money(selPlan)}</span></span>
+              <div className="acts">
+                <button type="button" className="bb" title="Перенести в інший період" onClick={() => setDialog({ kind: "move", ids: selIds })}><Ui k="arrow" />Перенести</button>
+                <button type="button" className="bb" onClick={() => { setPaid(period, selIds, true).then(() => { setSelected(new Set()); showToast(`Позначено оплаченими: ${selIds.length}`); }).catch(() => {}); }}>
+                  <Ui k="check" />Позначити оплаченими
+                </button>
+                <button type="button" className="bb sq" aria-label="Прибрати з періоду" title="Прибрати з періоду" style={{ color: "var(--bad)" }}
+                  onClick={() => { removeFromPeriod(period, selIds).then(() => setSelected(new Set())).catch(() => {}); }}><Ui k="trash" /></button>
+              </div>
+              <button type="button" className="bb sq ghost" aria-label="Скасувати вибір" title="Скасувати вибір" onClick={() => setSelected(new Set())}><Ui k="close" size={18} /></button>
             </div>
           ) : null}
+        </div>
 
-          {groupOrder.map((gid) => {
-            const g = GROUPS.find((x) => x.id === gid)!;
-            const gr = byGroup(gid);
-            if (!gr.length && !(drag?.kind === "cat")) return null;
+        <div className="plan-main">
+          {groupsSorted.map((g) => {
+            const gr = rows.filter((r) => r.group.id === g.id);
             const ids = gr.map((r) => r.cat.id);
             const allSel = ids.length > 0 && ids.every((id) => selected.has(id));
             const paidN = gr.filter((r) => r.paid).length;
-            const dropCls = drop?.kind === "group" && drop.id === gid && drag?.kind === "group" ? (drop.before ? " drop-before" : " drop-after") : "";
-            const dropInto = drop?.kind === "group" && drop.id === gid && drag?.kind === "cat" ? " drop-into" : "";
             return (
-              <section key={gid} className={`pl-group${dropCls}${dropInto}${drag?.kind === "group" && drag.id === gid ? " lifted" : ""}`}
-                data-group={gid} aria-label={g.label} style={{ ["--c" as string]: `var(--g-${gid})` }}>
-                <div className="pl-group-head">
-                  {grip("group", gid, `група ${g.label}`)}
-                  <input type="checkbox" className="pl-sel" aria-label={`Вибрати всі в групі ${g.label}`} checked={allSel}
-                    disabled={!ids.length} onChange={(e) => toggleSel(ids, e.target.checked)} />
-                  <span className="dot" style={{ background: `var(--g-${gid})` }} />
-                  <h3>{g.label}</h3>
-                  <span className="note">{gr.length} {plural(gr.length, "витрата", "витрати", "витрат")} · {paidN} оплачено</span>
-                  <span style={{ flex: 1 }} />
-                  <button type="button" className="pl-ib" aria-label={`Додати витрату в групу ${g.label}`}
-                    onClick={() => setDialog({ kind: "create", group: gid })}><Ui k="plus" size={18} /></button>
+              <section key={g.id} className={`grp ${dnd.cls("group", g.id)}`} data-group={g.id} aria-label={g.name}>
+                <div className="grp-head">
+                  {dnd.grip("group", g.id, `категорія ${g.name}`)}
+                  <input type="checkbox" className="sel" aria-label={`Вибрати всі в категорії ${g.name}`} checked={allSel} disabled={!ids.length}
+                    onChange={(e) => toggleSel(ids, e.target.checked)} style={{ marginRight: 4 }} />
+                  <span className="dot" style={{ background: g.color }} />
+                  <h3>{g.name}</h3>
+                  <span className="lb">{gr.length} {plural(gr.length, "витрата", "витрати", "витрат")} · {paidN} оплачено</span>
+                  <span className="spacer" />
+                  {g.tag === "debt" ? (
+                    <button type="button" className="btn small" style={{ color: g.color, borderColor: "#4A2C2C" }} onClick={() => setDialog({ kind: "debt" })}>
+                      <Ui k="plus" size={14} />Новий борг
+                    </button>
+                  ) : null}
+                  <button type="button" className="ib" aria-label={`Додати витрату в категорію ${g.name}`} onClick={() => setDialog({ kind: "expense", groupId: g.id })}>
+                    <Ui k="plus" size={18} />
+                  </button>
                 </div>
-
                 {gr.length ? (
-                  <div className="pl-rows" role="table" aria-label={`Витрати групи ${g.label}`}>
-                    <div className="pl-row pl-row-h" role="row">
-                      <span role="columnheader"><span className="sr">Порядок і вибір</span></span>
-                      <span role="columnheader">Витрата</span>
-                      <span role="columnheader" className="r">План, ₴</span>
-                      <span role="columnheader" className="r pl-fact-col">Факт</span>
-                      <span role="columnheader" className="c">Оплачено</span>
-                      <span role="columnheader"><span className="sr">Дії</span></span>
-                    </div>
-                    {gr.map((r) => {
-                      const c = r.cat;
-                      const on = selected.has(c.id);
-                      const dc = drop?.kind === "cat" && drop.id === c.id && drag?.id !== c.id ? (drop.before ? " drop-before" : " drop-after") : "";
-                      return (
-                        <div key={c.id} role="row" data-cat={c.id}
-                          className={`pl-row${on ? " on" : ""}${dc}${drag?.kind === "cat" && drag.id === c.id ? " lifted" : ""}${!r.plan ? " noplan" : ""}`}>
-                          <span role="cell" className="pl-lead">
-                            {grip("cat", c.id, c.name)}
-                            <input type="checkbox" className="pl-sel" aria-label={`Вибрати ${c.name}`} checked={on}
-                              onChange={(e) => toggleSel([c.id], e.target.checked)} />
-                          </span>
-                          <span role="rowheader" className="pl-name">
-                            <CatIcon k={iconFor(c)} grp={c.grp} />
-                            {renaming === c.id ? (
-                              <input className="input pl-rename" aria-label={`Нова назва для ${c.name}`} defaultValue={c.name} autoFocus maxLength={60}
-                                onBlur={(e) => { const n = e.target.value.trim(); setRenaming(null); if (n && n !== c.name) updateCategory(c.id, { name: n }).catch(() => {}); }}
-                                onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRenaming(null); }} />
-                            ) : (
-                              <span className="pl-name-txt">
-                                <b>{c.name}{c.archived ? <span className="note"> (в архіві)</span> : null}</b>
-                                <small className="pl-fact-sub">факт {money(r.fact)}</small>
-                              </span>
-                            )}
-                          </span>
-                          <span role="cell" className="r">
-                            <MoneyInput id={`plan-${c.id}`} label={`План: ${c.name}`} value={r.plan}
-                              onSave={(n) => setPlan(period, c.id, { amount: n }).catch(() => {})} />
-                          </span>
-                          <span role="cell" className={`r pl-fact-col${r.fact > r.plan && r.plan > 0 ? " st-over" : !r.fact ? " muted" : ""}`}>{money(r.fact)}</span>
-                          <span role="cell" className="c">
-                            <input type="checkbox" className="check" aria-label={`Оплачено: ${c.name}`} checked={r.paid}
-                              onChange={(e) => setPlan(period, c.id, { paid: e.target.checked }).catch(() => {})} />
-                          </span>
-                          <span role="cell" className="c pl-menu-wrap">
-                            <button type="button" className="pl-ib" aria-label={`Дії: ${c.name}`} aria-haspopup="menu" aria-expanded={menu === c.id}
-                              onClick={() => setMenu(menu === c.id ? null : c.id)}><Ui k="dots" size={18} /></button>
-                            {menu === c.id ? (
-                              <div className="pl-menu" role="menu" aria-label={`Дії з витратою ${c.name}`}>
-                                <button role="menuitem" type="button" onClick={() => { setMenu(null); setDialog({ kind: "edit", cat: c }); }}><Ui k="pen" />Редагувати</button>
-                                <button role="menuitem" type="button" onClick={() => { setMenu(null); setRenaming(c.id); }}><Ui k="rename" />Перейменувати</button>
-                                <button role="menuitem" type="button" onClick={() => { setMenu(null); setDialog({ kind: "move", ids: [c.id] }); }}><Ui k="arrow" />Перенести в інший період</button>
-                                <hr />
-                                <button role="menuitem" type="button" className="danger" onClick={() => { setMenu(null); removeIds([c.id]); }}><Ui k="trash" />Прибрати з періоду</button>
-                              </div>
-                            ) : null}
-                          </span>
-                        </div>
-                      );
-                    })}
-                    <div className="pl-row pl-row-total" role="row">
-                      <span role="cell" />
-                      <span role="rowheader" className="note">Разом</span>
-                      <span role="cell" className="r"><b>{money(gr.reduce((s, r) => s + r.plan, 0))}</b></span>
-                      <span role="cell" className="r pl-fact-col"><b>{money(gr.reduce((s, r) => s + r.fact, 0))}</b></span>
-                      <span role="cell" />
-                      <span role="cell" />
-                    </div>
+                  <div className="scroll-x">
+                    <table className="t">
+                      <thead><tr>
+                        <th style={{ width: "9%" }}><span className="sr">Порядок і вибір</span></th>
+                        <th className="l" style={{ width: "35%" }}>Витрата</th>
+                        <th style={{ width: "18%" }}>План, ₴</th>
+                        <th style={{ width: "18%" }}>Факт, ₴</th>
+                        <th style={{ width: "12%", textAlign: "center" }}>Оплачено</th>
+                        <th style={{ width: "8%" }}><span className="sr">Дії</span></th>
+                      </tr></thead>
+                      <tbody>
+                        {gr.map((r) => {
+                          const on = selected.has(r.cat.id);
+                          const sub = g.tag === "debt" ? debtSub(r) : r.auto ? "з підписок цього періоду" : null;
+                          return (
+                            <tr key={r.cat.id} data-item={r.cat.id} className={[on ? "on" : "", r.plan ? "" : "noplan", dnd.cls("item", r.cat.id)].join(" ")}>
+                              <td className="c-sel" style={{ textAlign: "left", padding: "8px 4px" }}>
+                                <span className="cellflex">{dnd.grip("item", r.cat.id, r.cat.name)}
+                                  <input type="checkbox" className="sel" aria-label={`Вибрати ${r.cat.name}`} checked={on} onChange={(e) => toggleSel([r.cat.id], e.target.checked)} /></span>
+                              </td>
+                              <th scope="row">
+                                <span className="name">
+                                  <CatIcon k={iconFor(r.cat)} color={g.color} />
+                                  <span>
+                                    {renaming === r.cat.id ? (
+                                      <input className="input" style={{ height: 36 }} defaultValue={r.cat.name} autoFocus aria-label={`Нова назва для ${r.cat.name}`} maxLength={60}
+                                        onBlur={(e) => rename(r.cat, e.target.value)}
+                                        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRenaming(null); }} />
+                                    ) : r.cat.name}
+                                    {sub ? <small>{sub}</small> : null}
+                                  </span>
+                                </span>
+                              </th>
+                              <td className="c-plan"><MoneyCell label={`План: ${r.cat.name}`} value={r.plan}
+                                onSave={(v) => { setPlan(period, r.cat.id, { amount: v ?? 0 }).catch(() => {}); }} /></td>
+                              <td className="c-fact"><MoneyCell label={`Факт: ${r.cat.name}`} value={r.hasFact ? r.fact : null} nullable placeholder="—"
+                                onSave={(v) => { setPlan(period, r.cat.id, { fact: v }).catch(() => {}); }} /></td>
+                              <td className="c-paid" style={{ textAlign: "center" }}>
+                                <input type="checkbox" className="ck" aria-label={`${r.cat.name} оплачено`} checked={r.paid}
+                                  onChange={(e) => { setPaid(period, [r.cat.id], e.target.checked).catch(() => {}); }} />
+                              </td>
+                              <td className="c-more" style={{ textAlign: "center" }}>
+                                <Menu label={`Дії: ${r.cat.name}`} items={[
+                                  { label: "Редагувати", icon: "pen", run: () => setDialog({ kind: "expense", cat: r.cat }) },
+                                  { label: "Перейменувати", icon: "rename", run: () => setRenaming(r.cat.id) },
+                                  { label: "Перенести в інший період", icon: "arrow", run: () => setDialog({ kind: "move", ids: [r.cat.id] }) },
+                                  ...(g.tag === "debt" ? [{ label: debts.some((d) => d.category_id === r.cat.id) ? "Борг: сума й графік" : "Налаштувати як борг", icon: "card" as const, run: () => setDialog({ kind: "debt", categoryId: r.cat.id }) }] : []),
+                                  "sep",
+                                  { label: "Прибрати з періоду", icon: "trash", danger: true, run: () => { removeFromPeriod(period, [r.cat.id]).catch(() => {}); } },
+                                ]} />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot><tr>
+                        <td />
+                        <th scope="row">Разом</th>
+                        <td className="num">{money(gr.reduce((s, r) => s + r.plan, 0))}</td>
+                        <td className="num">{money(gr.reduce((s, r) => s + r.fact, 0))}</td>
+                        <td /><td />
+                      </tr></tfoot>
+                    </table>
                   </div>
                 ) : (
-                  <p className="note pl-empty-drop">Перетягніть сюди, щоб перемістити в «{g.label}»</p>
+                  <p className="empty" style={{ padding: "14px 16px 16px", borderTop: "1px solid var(--line)" }}>
+                    У цьому періоді витрат тут немає. Додайте кнопкою «+» або перетягніть сюди.
+                  </p>
                 )}
               </section>
             );
           })}
         </div>
 
-        <aside className="pl-aside">
+        <aside className="plan-aside">
           <Subscriptions />
-          {free > 0 && left > 0 ? (
-            <section className="pl-card">
-              <h2>Вільно на день</h2>
-              <span className="pl-v">{money(free / left)}</span>
-              <p className="note" style={{ margin: 0 }}>Якщо більше нічого не планувати: {money(free)} ÷ {left} {plural(left, "день", "дні", "днів")}.</p>
-            </section>
-          ) : null}
+          <section className="card pad" style={{ gap: 10 }}>
+            <h2>Вільно на день</h2>
+            <span style={{ fontSize: 26, fontWeight: 700 }} className="num">{left > 0 && t.free > 0 ? money(t.free / left) : money(0)}</span>
+            <p className="lb" style={{ margin: 0, lineHeight: 1.5 }}>
+              {left > 0 ? `Якщо більше нічого не планувати: ${money(Math.max(0, t.free))} ÷ ${left} ${plural(left, "день", "дні", "днів")}.` : "Період уже закінчився."}
+            </p>
+          </section>
         </aside>
       </div>
 
-      {dialog?.kind === "picker" ? <CategoryPicker onClose={() => setDialog(null)} onCreate={() => setDialog({ kind: "create" })} /> : null}
-      {dialog?.kind === "create" ? <ExpenseForm defaultGroup={dialog.group} onClose={() => setDialog(null)} /> : null}
-      {dialog?.kind === "edit" ? (
-        <ExpenseForm cat={dialog.cat} onClose={() => setDialog(null)} onMove={(id) => setDialog({ kind: "move", ids: [id] })} />
+      {dialog?.kind === "picker" ? <PeriodPicker onClose={() => setDialog(null)} onCreate={() => setDialog({ kind: "expense" })} /> : null}
+      {dialog?.kind === "import" ? <ImportDialog onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "expense" ? (
+        <ExpenseForm cat={dialog.cat} groupId={dialog.groupId} period={period} onClose={() => setDialog(null)}
+          onMove={(id) => setDialog({ kind: "move", ids: [id] })} />
       ) : null}
-      {dialog?.kind === "move" ? (
-        <MoveDialog ids={dialog.ids} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setSelected(new Set()); }} />
-      ) : null}
-    </>
+      {dialog?.kind === "move" ? <MoveDialog ids={dialog.ids} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setSelected(new Set()); }} /> : null}
+      {dialog?.kind === "income" ? <IncomeForm income={dialog.income} period={period} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "debt" ? <DebtForm categoryId={dialog.categoryId} onClose={() => setDialog(null)} /> : null}
+    </main>
   );
 }
