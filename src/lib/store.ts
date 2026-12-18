@@ -1,7 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
-import type { Category, Group, PeriodInfo, Plan, Txn } from "@/lib/types";
+import type { Category, Group, PeriodInfo, Plan, Settings, Subscription, Txn } from "@/lib/types";
 
 export const DEMO = process.env.NEXT_PUBLIC_DEMO === "1";
 
@@ -10,11 +10,17 @@ export type Snapshot = {
   plans: Plan[];
   txns: Txn[];
   periods: PeriodInfo[];
+  subscriptions: Subscription[];
+  settings: Settings;
+  /** false, поки в базі не застосована міграція 20261219000000_plan_tools.sql. */
+  planTools: boolean;
 };
+
+export type NewSubscription = Omit<Subscription, "id">;
 
 export interface Store {
   load(): Promise<Snapshot>;
-  addCategories(rows: { name: string; grp: Group; sort: number }[]): Promise<Category[]>;
+  addCategories(rows: { name: string; grp: Group; sort: number; icon?: string }[]): Promise<Category[]>;
   updateCategory(id: string, patch: Partial<Omit<Category, "id">>): Promise<void>;
   upsertPlans(rows: Omit<Plan, "id">[]): Promise<Plan[]>;
   deletePlan(id: string): Promise<void>;
@@ -22,10 +28,24 @@ export interface Store {
   updateTxn(id: string, patch: Partial<Omit<Txn, "id" | "created_at">>): Promise<void>;
   deleteTxn(id: string): Promise<void>;
   upsertPeriod(row: PeriodInfo): Promise<void>;
+  saveSettings(s: Settings): Promise<void>;
+  addSubscription(row: NewSubscription): Promise<Subscription>;
+  updateSubscription(id: string, patch: Partial<NewSubscription>): Promise<void>;
+  deleteSubscription(id: string): Promise<void>;
   signOut(): Promise<void>;
 }
 
 const num = (v: unknown) => Number(v ?? 0);
+const DEFAULT_SETTINGS: Settings = { group_order: [] };
+
+const normPeriod = (x: Record<string, unknown>): PeriodInfo => ({
+  key: String(x.key),
+  expected_income: num(x.expected_income),
+  note: String(x.note ?? ""),
+  hidden_categories: (x.hidden_categories as string[] | null) ?? [],
+});
+const normCat = (c: Record<string, unknown>) => ({ ...c, icon: String(c.icon ?? "") }) as Category;
+const normSub = (s: Record<string, unknown>) => ({ ...s, price: num(s.price) }) as Subscription;
 
 function supabaseStore(): Store {
   const sb = createClient();
@@ -35,25 +55,38 @@ function supabaseStore(): Store {
   };
   const normPlan = (p: Record<string, unknown>) => ({ ...p, amount: num(p.amount) }) as Plan;
   const normTxn = (t: Record<string, unknown>) => ({ ...t, amount: num(t.amount) }) as Txn;
+  const CAT = "id,name,grp,sort,archived,icon";
+  const SUB = "id,name,price,start_date,every,site,logo,sort";
 
   return {
     async load() {
-      const [c, p, t, per] = await Promise.all([
-        sb.from("categories").select("id,name,grp,sort,archived").order("sort"),
+      const [c, p, t, per, subs, set] = await Promise.all([
+        sb.from("categories").select(CAT).order("sort"),
         sb.from("plans").select("id,period,category_id,amount,paid"),
         sb.from("transactions").select("id,date,period,kind,amount,category_id,note,created_at")
           .order("date", { ascending: false }).order("created_at", { ascending: false }),
-        sb.from("periods").select("key,expected_income,note"),
+        sb.from("periods").select("key,expected_income,note,hidden_categories"),
+        sb.from("subscriptions").select(SUB).order("sort"),
+        sb.from("user_settings").select("group_order").maybeSingle(),
       ]);
+
+      // Код може потрапити на сайт раніше, ніж міграція в базу: тоді читаємо стару схему.
+      const planTools = !c.error && !per.error && !subs.error && !set.error;
+      const cats = c.error ? await sb.from("categories").select("id,name,grp,sort,archived").order("sort") : c;
+      const pers = per.error ? await sb.from("periods").select("key,expected_income,note") : per;
+
       return {
-        categories: check(c) as Category[],
+        categories: (check(cats) ?? []).map((x) => normCat(x as Record<string, unknown>)),
         plans: (check(p) ?? []).map(normPlan),
         txns: (check(t) ?? []).map(normTxn),
-        periods: (check(per) ?? []).map((x) => ({ ...x, expected_income: num(x.expected_income) })),
+        periods: (check(pers) ?? []).map((x) => normPeriod(x as Record<string, unknown>)),
+        subscriptions: subs.error ? [] : (subs.data ?? []).map((x) => normSub(x as Record<string, unknown>)),
+        settings: set.error || !set.data ? DEFAULT_SETTINGS : { group_order: (set.data.group_order ?? []) as Group[] },
+        planTools,
       };
     },
     async addCategories(rows) {
-      return check(await sb.from("categories").insert(rows).select("id,name,grp,sort,archived")) as Category[];
+      return (check(await sb.from("categories").insert(rows).select(CAT)) ?? []).map((x) => normCat(x as Record<string, unknown>));
     },
     async updateCategory(id, patch) {
       check(await sb.from("categories").update(patch).eq("id", id));
@@ -80,6 +113,18 @@ function supabaseStore(): Store {
     async upsertPeriod(row) {
       check(await sb.from("periods").upsert(row, { onConflict: "user_id,key" }));
     },
+    async saveSettings(s) {
+      check(await sb.from("user_settings").upsert(s, { onConflict: "user_id" }));
+    },
+    async addSubscription(row) {
+      return normSub(check(await sb.from("subscriptions").insert(row).select(SUB).single()) as Record<string, unknown>);
+    },
+    async updateSubscription(id, patch) {
+      check(await sb.from("subscriptions").update(patch).eq("id", id));
+    },
+    async deleteSubscription(id) {
+      check(await sb.from("subscriptions").delete().eq("id", id));
+    },
     async signOut() {
       await sb.auth.signOut();
     },
@@ -89,12 +134,20 @@ function supabaseStore(): Store {
 // Демо-режим: дані в localStorage браузера, без входу. Лише для перегляду інтерфейсу.
 function demoStore(): Store {
   const KEY = "budget-demo-v1";
+  const empty = (): Snapshot => ({
+    categories: [], plans: [], txns: [], periods: [], subscriptions: [], settings: DEFAULT_SETTINGS, planTools: true,
+  });
   const read = (): Snapshot => {
     try {
       const s = localStorage.getItem(KEY);
-      if (s) return JSON.parse(s);
+      if (s) {
+        const d = { ...empty(), ...JSON.parse(s) } as Snapshot;
+        d.categories = d.categories.map((c) => normCat(c as unknown as Record<string, unknown>));
+        d.periods = d.periods.map((p) => normPeriod(p as unknown as Record<string, unknown>));
+        return d;
+      }
     } catch {}
-    return { categories: [], plans: [], txns: [], periods: [] };
+    return empty();
   };
   const write = (s: Snapshot) => {
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {}
@@ -105,7 +158,7 @@ function demoStore(): Store {
   return {
     async load() { return read(); },
     async addCategories(rows) {
-      const made = rows.map((r) => ({ ...r, id: id(), archived: false }));
+      const made = rows.map((r) => ({ icon: "", ...r, id: id(), archived: false }));
       mut((s) => s.categories.push(...made));
       return made;
     },
@@ -135,6 +188,18 @@ function demoStore(): Store {
     async deleteTxn(tid) { mut((s) => { s.txns = s.txns.filter((t) => t.id !== tid); }); },
     async upsertPeriod(row) {
       mut((s) => { s.periods = [...s.periods.filter((p) => p.key !== row.key), row]; });
+    },
+    async saveSettings(st) { mut((s) => { s.settings = st; }); },
+    async addSubscription(row) {
+      const n = { ...row, id: id() };
+      mut((s) => s.subscriptions.push(n));
+      return n;
+    },
+    async updateSubscription(sid, patch) {
+      mut((s) => { s.subscriptions = s.subscriptions.map((x) => (x.id === sid ? { ...x, ...patch } : x)); });
+    },
+    async deleteSubscription(sid) {
+      mut((s) => { s.subscriptions = s.subscriptions.filter((x) => x.id !== sid); });
     },
     async signOut() {},
   };

@@ -1,9 +1,11 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { createStore, type Snapshot } from "@/lib/store";
+import { createStore, type NewSubscription, type Snapshot } from "@/lib/store";
 import { periodOf, todayIso } from "@/lib/period";
-import type { Category, Group, Plan, Txn } from "@/lib/types";
+import { GROUPS, type Category, type Group, type PeriodInfo, type Plan, type Txn } from "@/lib/types";
+
+export type MoveMode = "move" | "copy";
 
 type Ctx = Snapshot & {
   ready: boolean;
@@ -12,15 +14,27 @@ type Ctx = Snapshot & {
   setPeriod: (p: string) => void;
   activeCategories: Category[];
   catById: Map<string, Category>;
-  addCategories: (rows: { name: string; grp: Group }[]) => Promise<void>;
+  /** Групи в порядку, який вибрав користувач. */
+  groupOrder: Group[];
+  hiddenIn: (period: string) => Set<string>;
+  addCategories: (rows: { name: string; grp: Group; icon?: string }[]) => Promise<Category[]>;
   updateCategory: (id: string, patch: Partial<Omit<Category, "id">>) => Promise<void>;
+  reorderCategories: (order: { id: string; grp: Group }[]) => Promise<void>;
+  setGroupOrder: (order: Group[]) => Promise<void>;
   setPlan: (period: string, categoryId: string, patch: Partial<Pick<Plan, "amount" | "paid">>) => Promise<void>;
+  setPaid: (period: string, ids: string[], paid: boolean) => Promise<void>;
   copyPlans: (from: string, to: string) => Promise<number>;
+  setHidden: (period: string, hidden: string[]) => Promise<void>;
+  removeFromPeriod: (period: string, ids: string[]) => Promise<() => Promise<void>>;
+  movePlans: (ids: string[], from: string, to: string, mode: MoveMode) => Promise<void>;
   addTxn: (row: Omit<Txn, "id" | "created_at" | "period">) => Promise<void>;
   updateTxn: (id: string, patch: Partial<Omit<Txn, "id" | "created_at" | "period">>) => Promise<void>;
   deleteTxn: (id: string) => Promise<Txn | undefined>;
   restoreTxn: (t: Txn) => Promise<void>;
   setExpectedIncome: (period: string, amount: number) => Promise<void>;
+  addSubscription: (row: Omit<NewSubscription, "sort">) => Promise<void>;
+  updateSubscription: (id: string, patch: Partial<NewSubscription>) => Promise<void>;
+  deleteSubscription: (id: string) => Promise<void>;
   signOut: () => Promise<void>;
   toast: string | null;
   showToast: (msg: string, action?: { label: string; run: () => void }) => void;
@@ -35,7 +49,11 @@ export function useBudget() {
   return c;
 }
 
-const EMPTY: Snapshot = { categories: [], plans: [], txns: [], periods: [] };
+const EMPTY: Snapshot = {
+  categories: [], plans: [], txns: [], periods: [], subscriptions: [], settings: { group_order: [] }, planTools: true,
+};
+
+const NEEDS_MIGRATION = "спершу застосуйте в Supabase міграцію 20261219000000_plan_tools.sql";
 
 export function BudgetProvider({ children }: { children: React.ReactNode }) {
   const store = useMemo(() => createStore(), []);
@@ -70,42 +88,147 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<Ctx>(() => {
     const activeCategories = data.categories.filter((c) => !c.archived).sort((a, b) => a.sort - b.sort);
     const catById = new Map(data.categories.map((c) => [c.id, c]));
+    const known = new Set(GROUPS.map((g) => g.id));
+    const saved = data.settings.group_order.filter((g) => known.has(g));
+    const groupOrder = [...saved, ...GROUPS.map((g) => g.id).filter((g) => !saved.includes(g))];
+    const periodInfo = (p: string): PeriodInfo =>
+      data.periods.find((x) => x.key === p) ?? { key: p, expected_income: 0, note: "", hidden_categories: [] };
+    const hiddenIn = (p: string) => new Set(periodInfo(p).hidden_categories);
+    const needTools = () => {
+      if (!data.planTools) { showToast(`Ця дія ще недоступна: ${NEEDS_MIGRATION}.`); throw new Error("no plan tools"); }
+    };
+
+    /** Зберігає рядок періоду; без міграції не надсилає нове поле. */
+    const savePeriods = async (rows: PeriodInfo[]) => {
+      setData((d) => ({ ...d, periods: [...d.periods.filter((x) => !rows.some((r) => r.key === x.key)), ...rows] }));
+      for (const r of rows) {
+        const { hidden_categories, ...old } = r;
+        await store.upsertPeriod((data.planTools ? r : old) as PeriodInfo).catch(fail);
+        void hidden_categories;
+      }
+    };
+
+    const upsertPlans = async (rows: Omit<Plan, "id">[]) => {
+      if (!rows.length) return;
+      const savedRows = await store.upsertPlans(rows).catch(fail);
+      setData((d) => ({
+        ...d,
+        plans: [
+          ...d.plans.filter((x) => !savedRows.some((s) => s.period === x.period && s.category_id === x.category_id)),
+          ...savedRows,
+        ],
+      }));
+    };
+
+    const deletePlans = async (ps: Plan[]) => {
+      if (!ps.length) return;
+      const ids = new Set(ps.map((p) => p.id));
+      setData((d) => ({ ...d, plans: d.plans.filter((x) => !ids.has(x.id)) }));
+      for (const p of ps) await store.deletePlan(p.id).catch(fail);
+    };
 
     return {
-      ...data, ready, error, period, setPeriod, activeCategories, catById, toast, toastAction, showToast,
+      ...data, ready, error, period, setPeriod, activeCategories, catById, groupOrder, hiddenIn,
+      toast, toastAction, showToast,
 
       async addCategories(rows) {
         const base = data.categories.reduce((m, c) => Math.max(m, c.sort), 0);
-        const made = await store.addCategories(rows.map((r, i) => ({ ...r, sort: base + (i + 1) * 10 }))).catch(fail);
+        const prepared = rows.map((r, i) => {
+          const row = { name: r.name, grp: r.grp, sort: base + (i + 1) * 10 };
+          return data.planTools && r.icon ? { ...row, icon: r.icon } : row;
+        });
+        const made = await store.addCategories(prepared).catch(fail);
         setData((d) => ({ ...d, categories: [...d.categories, ...made] }));
+        return made;
       },
 
       async updateCategory(id, patch) {
+        if ("icon" in patch && !data.planTools) {
+          const { icon, ...rest } = patch;
+          void icon;
+          patch = rest;
+        }
         setData((d) => ({ ...d, categories: d.categories.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
         await store.updateCategory(id, patch).catch(fail);
       },
 
-      async setPlan(p, categoryId, patch) {
-        const ex = data.plans.find((x) => x.period === p && x.category_id === categoryId);
-        const row = { period: p, category_id: categoryId, amount: ex?.amount ?? 0, paid: ex?.paid ?? false, ...patch };
-        const [saved] = await store.upsertPlans([row]).catch(fail);
+      async reorderCategories(order) {
+        const changes: { id: string; patch: Partial<Category> }[] = [];
+        order.forEach((o, i) => {
+          const c = catById.get(o.id);
+          const sort = (i + 1) * 10;
+          if (c && (c.sort !== sort || c.grp !== o.grp)) changes.push({ id: o.id, patch: { sort, grp: o.grp } });
+        });
+        if (!changes.length) return;
         setData((d) => ({
           ...d,
-          plans: [...d.plans.filter((x) => !(x.period === p && x.category_id === categoryId)), saved],
+          categories: d.categories.map((c) => {
+            const ch = changes.find((x) => x.id === c.id);
+            return ch ? { ...c, ...ch.patch } : c;
+          }),
+        }));
+        await Promise.all(changes.map((ch) => store.updateCategory(ch.id, ch.patch))).catch(fail);
+      },
+
+      async setGroupOrder(order) {
+        needTools();
+        setData((d) => ({ ...d, settings: { ...d.settings, group_order: order } }));
+        await store.saveSettings({ ...data.settings, group_order: order }).catch(fail);
+      },
+
+      async setPlan(p, categoryId, patch) {
+        const ex = data.plans.find((x) => x.period === p && x.category_id === categoryId);
+        await upsertPlans([{ period: p, category_id: categoryId, amount: ex?.amount ?? 0, paid: ex?.paid ?? false, ...patch }]);
+      },
+
+      async setPaid(p, ids, paid) {
+        await upsertPlans(ids.map((id) => {
+          const ex = data.plans.find((x) => x.period === p && x.category_id === id);
+          return { period: p, category_id: id, amount: ex?.amount ?? 0, paid };
         }));
       },
 
       async copyPlans(from, to) {
         const src = data.plans.filter((x) => x.period === from && x.amount > 0);
         if (!src.length) return 0;
-        const rows = src.map((x) => ({ period: to, category_id: x.category_id, amount: x.amount, paid: false }));
-        const saved = await store.upsertPlans(rows).catch(fail);
-        const ids = new Set(saved.map((s) => s.category_id));
-        setData((d) => ({
-          ...d,
-          plans: [...d.plans.filter((x) => !(x.period === to && ids.has(x.category_id))), ...saved],
-        }));
-        return saved.length;
+        await upsertPlans(src.map((x) => ({ period: to, category_id: x.category_id, amount: x.amount, paid: false })));
+        return src.length;
+      },
+
+      async setHidden(p, hidden) {
+        needTools();
+        const info = periodInfo(p);
+        await savePeriods([{ ...info, hidden_categories: hidden }]);
+        // Прихована категорія не має плану в цьому періоді.
+        const hid = new Set(hidden);
+        await deletePlans(data.plans.filter((x) => x.period === p && hid.has(x.category_id)));
+      },
+
+      async removeFromPeriod(p, ids) {
+        needTools();
+        const info = periodInfo(p);
+        const removed = data.plans.filter((x) => x.period === p && ids.includes(x.category_id));
+        const before = info.hidden_categories;
+        await savePeriods([{ ...info, hidden_categories: [...new Set([...before, ...ids])] }]);
+        await deletePlans(removed);
+        return async () => {
+          await savePeriods([{ ...info, hidden_categories: before }]);
+          await upsertPlans(removed.map(({ id: _id, ...r }) => { void _id; return r; }));
+        };
+      },
+
+      async movePlans(ids, from, to, mode) {
+        needTools();
+        const src = data.plans.filter((x) => x.period === from && ids.includes(x.category_id));
+        await upsertPlans(src.map((x) => ({ period: to, category_id: x.category_id, amount: x.amount, paid: mode === "move" ? x.paid : false })));
+        const toInfo = periodInfo(to);
+        const rows: PeriodInfo[] = [{ ...toInfo, hidden_categories: toInfo.hidden_categories.filter((h) => !ids.includes(h)) }];
+        if (mode === "move") {
+          const fromInfo = periodInfo(from);
+          rows.push({ ...fromInfo, hidden_categories: [...new Set([...fromInfo.hidden_categories, ...ids])] });
+        }
+        await savePeriods(rows);
+        if (mode === "move") await deletePlans(src);
       },
 
       async addTxn(row) {
@@ -134,10 +257,26 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
       },
 
       async setExpectedIncome(p, amount) {
-        const ex = data.periods.find((x) => x.key === p);
-        const row = { key: p, expected_income: amount, note: ex?.note ?? "" };
-        setData((d) => ({ ...d, periods: [...d.periods.filter((x) => x.key !== p), row] }));
-        await store.upsertPeriod(row).catch(fail);
+        await savePeriods([{ ...periodInfo(p), expected_income: amount }]);
+      },
+
+      async addSubscription(row) {
+        needTools();
+        const sort = data.subscriptions.reduce((m, s) => Math.max(m, s.sort), 0) + 10;
+        const n = await store.addSubscription({ ...row, sort }).catch(fail);
+        setData((d) => ({ ...d, subscriptions: [...d.subscriptions, n] }));
+      },
+
+      async updateSubscription(id, patch) {
+        needTools();
+        setData((d) => ({ ...d, subscriptions: d.subscriptions.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+        await store.updateSubscription(id, patch).catch(fail);
+      },
+
+      async deleteSubscription(id) {
+        needTools();
+        setData((d) => ({ ...d, subscriptions: d.subscriptions.filter((s) => s.id !== id) }));
+        await store.deleteSubscription(id).catch(fail);
       },
 
       async signOut() {
@@ -175,8 +314,16 @@ export function useTotals(periods: string[]) {
       } else uncategorized += t.amount;
     }
 
-    // Активні категорії плюс архівні, якщо в періоді по них є план чи факт.
-    const ids = new Set([...activeCategories.map((c) => c.id), ...planBy.keys(), ...factBy.keys()]);
+    // Категорія прихована, якщо її сховали в кожному з вибраних періодів.
+    const hiddenSets = periods.map((k) => new Set(infos.find((p) => p.key === k)?.hidden_categories ?? []));
+    const hidden = (id: string) => hiddenSets.length > 0 && hiddenSets.every((s) => s.has(id));
+
+    // Активні не приховані категорії плюс будь-які, по яких у періоді є план чи факт.
+    const ids = new Set([
+      ...activeCategories.filter((c) => !hidden(c.id)).map((c) => c.id),
+      ...[...planBy.keys()].filter((k) => (planBy.get(k) ?? 0) > 0 || !hidden(k)),
+      ...factBy.keys(),
+    ]);
     const rows = [...ids]
       .map((id) => catById.get(id))
       .filter((c): c is NonNullable<typeof c> => !!c)
