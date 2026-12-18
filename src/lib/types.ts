@@ -17,6 +17,8 @@ export type Category = {
   grp: Group;
   sort: number;
   archived: boolean;
+  /** Ключ іконки з набору застосунку; порожньо — підібрати за назвою. */
+  icon: string;
 };
 
 export type Plan = {
@@ -42,6 +44,27 @@ export type PeriodInfo = {
   key: string;
   expected_income: number;
   note: string;
+  /** Категорії, приховані в цьому періоді. */
+  hidden_categories: string[];
+};
+
+export type Every = "week" | "month" | "year";
+
+export type Subscription = {
+  id: string;
+  name: string;
+  price: number;
+  /** Перша дата списання, YYYY-MM-DD. Далі повторюється з частотою every. */
+  start_date: string;
+  every: Every;
+  site: string;
+  /** Адреса картинки або data:-URL зменшеного логотипа; порожньо — перша літера. */
+  logo: string;
+  sort: number;
+};
+
+export type Settings = {
+  group_order: Group[];
 };
 
 /** Стартовий набір категорій, складений за таблицею My Finance. */
