@@ -1,134 +1,102 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useBudget } from "@/components/budget";
-import { PeriodBar } from "@/components/period-bar";
+import { IncomeForm } from "@/components/plan/income-form";
+import { Ui } from "@/components/ui/icons";
 import { money } from "@/lib/format";
-import { parseIso, MONTHS_NOM } from "@/lib/period";
-import { GROUPS, type Txn } from "@/lib/types";
+import { sum } from "@/lib/logic";
+import { parseIso, periodLabel, periodOf } from "@/lib/period";
+import type { Income } from "@/lib/types";
 
-const WEEK = ["неділя", "понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота"];
-const dayLabel = (iso: string) => {
-  const d = parseIso(iso);
-  return `${d.getDate()} ${MONTHS_NOM[d.getMonth()].toLowerCase()}, ${WEEK[d.getDay()]}`;
-};
+const MONTHS = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
+const day = (iso: string) => { const d = parseIso(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 
-function EditRow({ t, onDone }: { t: Txn; onDone: () => void }) {
-  const { activeCategories, catById, updateTxn } = useBudget();
-  const [amount, setAmount] = useState(String(t.amount));
-  const [cat, setCat] = useState(t.category_id ?? "");
-  const [note, setNote] = useState(t.note);
-  const [date, setDate] = useState(t.date);
-  const cats = [...activeCategories];
-  if (t.category_id && !cats.some((c) => c.id === t.category_id)) {
-    const c = catById.get(t.category_id);
-    if (c) cats.push(c);
-  }
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    const n = Number(amount.replace(",", ".").replace(/\s/g, ""));
-    if (!(n > 0)) return;
-    try {
-      await updateTxn(t.id, { amount: n, note: note.trim(), date, category_id: t.kind === "income" ? null : cat || null });
-      onDone();
-    } catch {}
-  }
-  return (
-    <form className="edit" onSubmit={save}>
-      <input id={`e-amt-${t.id}`} aria-label="Сума" className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-      {t.kind === "expense" ? (
-        <select id={`e-cat-${t.id}`} aria-label="Категорія" className="select" value={cat} onChange={(e) => setCat(e.target.value)}>
-          <option value="">Без категорії</option>
-          {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      ) : <div className="note" style={{ alignSelf: "center" }}>Дохід</div>}
-      <input id={`e-note-${t.id}`} aria-label="Нотатка" className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={140} />
-      <input id={`e-date-${t.id}`} aria-label="Дата" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value || t.date)} />
-      <button className="btn small">Зберегти</button>
-      <button type="button" className="btn ghost small" onClick={onDone}>Скасувати</button>
-    </form>
-  );
-}
-
-export default function Operations() {
-  const { txns, period, catById, activeCategories, deleteTxn, restoreTxn, showToast } = useBudget();
-  const [scope, setScope] = useState<"period" | "all">("period");
-  const [cat, setCat] = useState("");
+/** Журнал доходів за всі періоди. Нові доходи додаються лише на «Плані». */
+export default function OperationsPage() {
+  const { incomes, deleteIncome, today, setPeriod } = useBudget();
   const [q, setQ] = useState("");
-  const [editing, setEditing] = useState<string | null>(null);
+  const [p, setP] = useState("");
+  const [kind, setKind] = useState<"all" | "period" | "extra">("all");
+  const [edit, setEdit] = useState<Income | null>(null);
+  const current = periodOf(today);
 
-  const list = useMemo(() => {
-    const ql = q.trim().toLowerCase();
-    return txns
-      .filter((t) => scope === "all" || t.period === period)
-      .filter((t) => !cat || (cat === "income" ? t.kind === "income" : t.category_id === cat))
-      .filter((t) => !ql || t.note.toLowerCase().includes(ql) || (catById.get(t.category_id ?? "")?.name ?? "").toLowerCase().includes(ql))
-      .sort((a, b) => (a.date === b.date ? b.created_at.localeCompare(a.created_at) : b.date.localeCompare(a.date)));
-  }, [txns, scope, period, cat, q, catById]);
-
-  const spent = list.filter((t) => t.kind === "expense").reduce((s, t) => s + t.amount, 0);
-  const days = [...new Set(list.map((t) => t.date))];
-
-  async function remove(id: string) {
-    try {
-      const t = await deleteTxn(id);
-      if (t) showToast("Операцію видалено", { label: "Повернути", run: () => { restoreTxn(t).catch(() => {}); showToast("Повернуто"); } });
-    } catch {}
-  }
+  const periods = [...new Set(incomes.map((i) => i.period))].sort().reverse();
+  const query = q.trim().toLowerCase();
+  const list = incomes.filter((i) => (!p || i.period === p) && (kind === "all" || i.kind === kind) && (!query || i.name.toLowerCase().includes(query)));
+  const byPeriod = [...new Set(list.map((i) => i.period))].sort().reverse();
 
   return (
-    <>
-      <PeriodBar />
-      <div className="toolbar">
-        <div className="seg" role="group" aria-label="Діапазон" style={{ flex: "0 0 auto", alignSelf: "center" }}>
-          <button aria-pressed={scope === "period"} onClick={() => setScope("period")}>Цей період</button>
-          <button aria-pressed={scope === "all"} onClick={() => setScope("all")}>Увесь час</button>
-        </div>
-        <div>
-          <label className="label" htmlFor="f-cat">Категорія</label>
-          <select id="f-cat" className="select" value={cat} onChange={(e) => setCat(e.target.value)}>
-            <option value="">Усі операції</option>
-            <option value="income">Лише доходи</option>
-            {GROUPS.map((g) => {
-              const cs = activeCategories.filter((c) => c.grp === g.id);
-              return cs.length ? <optgroup key={g.id} label={g.label}>{cs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup> : null;
-            })}
+    <main className="wrap mid">
+      <div className="page-title">
+        <h1>Операції</h1>
+        <p>Журнал доходів за всі періоди. Нові доходи додаються на «Плані»; зміна чи видалення тут оновлює «План» того ж періоду й «Огляд».</p>
+      </div>
+
+      <div className="row" style={{ gap: 12 }}>
+        <label className="search" style={{ flex: "1 1 240px" }}><Ui k="search" />
+          <input aria-label="Пошук за назвою" placeholder="Знайти за назвою" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <label className="search" style={{ flex: "0 1 260px" }}><Ui k="cal" />
+          <select aria-label="Період" value={p} onChange={(e) => setP(e.target.value)}>
+            <option value="">Усі періоди</option>
+            {periods.map((x) => <option key={x} value={x}>{periodLabel(x)}</option>)}
           </select>
-        </div>
-        <div>
-          <label className="label" htmlFor="f-q">Пошук</label>
-          <input id="f-q" className="input" placeholder="Нотатка або категорія" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <div className="seg" role="group" aria-label="Тип доходу">
+          {([["all", "Усі"], ["period", "Дохід періоду"], ["extra", "Додаткові"]] as const).map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>
+          ))}
         </div>
       </div>
 
-      <section className="section">
-        <h2>Операції <small>{list.length} шт. · витрати {money(spent)}</small></h2>
-        {!list.length ? <p className="note">Тут поки порожньо. Додайте витрату на сторінці «Огляд».</p> : null}
-        <div id="ops">
-          {days.map((d) => (
-            <div key={d}>
-              <div className="day">{dayLabel(d)}</div>
-              {list.filter((t) => t.date === d).map((t) =>
-                editing === t.id ? <EditRow key={t.id} t={t} onDone={() => setEditing(null)} /> : (
-                  <div className="op" key={t.id}>
-                    <div className="what">
-                      <span className="dot" style={{ background: t.kind === "income" ? "var(--ok)" : `var(--g-${catById.get(t.category_id ?? "")?.grp ?? "required"})` }} />
-                      <div>
-                        <b>{t.kind === "income" ? "Дохід" : catById.get(t.category_id ?? "")?.name ?? "Без категорії"}</b>
-                        {t.note ? <small>{t.note}</small> : null}
-                      </div>
-                    </div>
-                    <div className={`sum ${t.kind === "income" ? "amt-inc" : "amt-exp"}`}>{t.kind === "income" ? "+" : "−"}{money(t.amount)}</div>
-                    <div className="acts">
-                      <button className="link" onClick={() => setEditing(t.id)}>Змінити</button>
-                      <button className="link" onClick={() => remove(t.id)}>Видалити</button>
-                    </div>
-                  </div>
-                ))}
+      <div className="tiles">
+        <div className="card tile"><span className="k">Записів</span><span className="v">{list.length}</span></div>
+        <div className="card tile"><span className="k">Очікувано за вибраний час</span><span className="v">{money(sum(list.map((i) => i.expected ?? 0)))}</span></div>
+        <div className="card tile free"><span className="k">Отримано за вибраний час</span><span className="v">{money(sum(list.map((i) => i.received ?? 0)))}</span></div>
+      </div>
+
+      {!list.length ? (
+        <div className="card pad"><p className="empty">{incomes.length ? "За цим фільтром записів немає." : "Доходів ще немає. Додайте зарплату, аванс чи інший дохід на «Плані»."}</p></div>
+      ) : byPeriod.map((per) => {
+        const rows = list.filter((i) => i.period === per).sort((a, b) => b.date.localeCompare(a.date) || b.sort - a.sort);
+        return (
+          <section key={per} className="card" aria-label={periodLabel(per)}>
+            <div className="row" style={{ padding: "14px 20px", borderBottom: "1px solid var(--line)" }}>
+              <h2 style={{ fontSize: 16 }}>{periodLabel(per)}</h2>
+              {per === current ? <span className="chip" style={{ color: "var(--acc-txt)", background: "var(--acc-bg)" }}>поточний період</span> : null}
+              <span className="spacer" />
+              <span className="lb">очікувано <b className="num" style={{ color: "var(--ink)" }}>{money(sum(rows.map((i) => i.expected ?? 0)))}</b> · отримано <b className="num ok-t">{money(sum(rows.map((i) => i.received ?? 0)))}</b></span>
+              <button type="button" className="btn small" onClick={() => setPeriod(per)} title="Зробити цей період вибраним на «Плані» й «Огляді»">Вибрати період</button>
             </div>
-          ))}
-        </div>
-      </section>
-    </>
+            <div className="scroll-x">
+              <table className="t" style={{ minWidth: 640 }}>
+                <thead><tr>
+                  <th className="l" style={{ width: "16%" }}>Дата</th><th className="l" style={{ width: "28%" }}>Дохід</th><th className="l" style={{ width: "16%" }}>Тип</th>
+                  <th style={{ width: "15%" }}>Очікувано</th><th style={{ width: "15%" }}>Отримано</th><th style={{ width: "10%", textAlign: "center" }}>Дії</th>
+                </tr></thead>
+                <tbody>
+                  {rows.map((i) => (
+                    <tr key={i.id}>
+                      <td className="l">{day(i.date)}</td>
+                      <th scope="row">{i.name}</th>
+                      <td className="l"><span className="chip" style={i.kind === "period" ? { color: "#8FD9B6", background: "#16241D" } : { color: "var(--acc-txt)", background: "var(--acc-bg)" }}>{i.kind === "period" ? "дохід періоду" : "додатковий"}</span></td>
+                      <td>{i.expected != null ? money(i.expected) : "—"}</td>
+                      <td className={i.received != null ? "ok-t" : ""}>{i.received != null ? money(i.received) : "—"}</td>
+                      <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                        <button type="button" className="ib small" aria-label={`Змінити: ${i.name}, ${day(i.date)}`} onClick={() => setEdit(i)}><Ui k="pen" /></button>
+                        <button type="button" className="ib small danger" aria-label={`Видалити: ${i.name}, ${day(i.date)}`} onClick={() => { deleteIncome(i.id).catch(() => {}); }}><Ui k="trash" /></button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        );
+      })}
+
+      {edit ? <IncomeForm income={edit} period={edit.period} onClose={() => setEdit(null)} /> : null}
+    </main>
   );
 }

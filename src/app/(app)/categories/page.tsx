@@ -2,92 +2,126 @@
 
 import { useState } from "react";
 import { useBudget } from "@/components/budget";
-import { StarterCategories } from "@/components/starter";
-import { GROUPS, type Category, type Group } from "@/lib/types";
+import { CategoryForm } from "@/components/category-form";
+import { ExpenseForm } from "@/components/plan/expense-form";
+import { useDnd } from "@/components/ui/dnd";
+import { CatIcon, Ui, iconFor } from "@/components/ui/icons";
+import { Chip, Menu } from "@/components/ui/kit";
+import { plural } from "@/lib/logic";
+import { tagLabel, type Category, type Group } from "@/lib/types";
 
-function NameInput({ c }: { c: Category }) {
-  const { updateCategory } = useBudget();
-  const [v, setV] = useState(c.name);
+type Dialog = { kind: "group"; group?: Group } | { kind: "expense"; cat?: Category; groupId?: string };
+
+/** Сховище всіх категорій і витрат. Звідси їх бере «План». */
+export default function CategoriesPage() {
+  const b = useBudget();
+  const { groupsSorted, catsOf, categories, reorderGroups, reorderCategories, updateGroup, archiveCategory, updateCategory, showToast, addStarter, debts } = b;
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [q, setQ] = useState("");
+  const [renaming, setRenaming] = useState<string | null>(null);
+
+  const order = {
+    groups: groupsSorted.map((g) => g.id),
+    items: groupsSorted.flatMap((g) => catsOf(g.id).map((c) => ({ id: c.id, group_id: g.id }))),
+  };
+  const dnd = useDnd(order, (next, drag) => {
+    if (drag.kind === "group") reorderGroups(next.groups).catch(() => {});
+    else {
+      const c = categories.find((x) => x.id === drag.id);
+      const to = next.items.find((x) => x.id === drag.id)?.group_id;
+      reorderCategories(next.items).then(() => {
+        if (c && to && to !== c.group_id) showToast(`«${c.name}» тепер у «${groupsSorted.find((g) => g.id === to)?.name}»`);
+      }).catch(() => {});
+    }
+  });
+
+  const query = q.trim().toLowerCase();
+  const total = categories.filter((c) => !c.archived).length;
+  const customN = groupsSorted.filter((g) => !g.tag).length;
+
+  function renameGroup(g: Group, name: string) {
+    setRenaming(null);
+    const n = name.trim();
+    if (n && n !== g.name) updateGroup(g.id, { name: n }).then(() => showToast(`Перейменовано на «${n}»`)).catch(() => {});
+  }
+
   return (
-    <input id={`name-${c.id}`} aria-label="Назва" className="input" value={v} maxLength={60}
-      onChange={(e) => setV(e.target.value)}
-      onBlur={() => { const n = v.trim(); if (n && n !== c.name) updateCategory(c.id, { name: n }).catch(() => {}); else setV(c.name); }}
-      onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
-  );
-}
-
-export default function Categories() {
-  const { categories, addCategories, updateCategory } = useBudget();
-  const [name, setName] = useState("");
-  const [grp, setGrp] = useState<Group>("variable");
-  const [showArchived, setShowArchived] = useState(false);
-
-  const visible = categories.filter((c) => showArchived || !c.archived).sort((a, b) => a.sort - b.sort);
-  const archivedCount = categories.filter((c) => c.archived).length;
-
-  return (
-    <>
-      <div className="pbar">
-        <div>
+    <main className="wrap narrow">
+      <div className="row" style={{ alignItems: "flex-end", gap: 16 }}>
+        <div className="page-title spacer">
           <h1>Категорії</h1>
-          <div className="src">Постійний список, щоб місяці можна було порівнювати. Конкретну покупку пишіть у нотатці.</div>
+          <p>{groupsSorted.length} {plural(groupsSorted.length, "категорія", "категорії", "категорій")} · {total} {plural(total, "витрата", "витрати", "витрат")}. Шість постійних категорій є завжди{customN ? ", поруч — ваші" : ""}.</p>
         </div>
+        <button type="button" className="btn" onClick={() => setDialog({ kind: "group" })}><Ui k="plus" />Нова категорія</button>
+        <button type="button" className="btn pri" onClick={() => setDialog({ kind: "expense" })}><Ui k="plus" stroke={2.4} />Нова витрата</button>
       </div>
+      <label className="search"><Ui k="search" />
+        <input aria-label="Пошук витрат і категорій" placeholder="Знайти витрату чи категорію" value={q} onChange={(e) => setQ(e.target.value)} />
+      </label>
+      <p className="lb" style={{ margin: 0 }}>Тягніть за <Ui k="grip" size={12} />, щоб змінити порядок категорій і витрат або перенести витрату в іншу категорію. Новий порядок одразу видно на «Плані».</p>
 
-      {!categories.length ? <StarterCategories /> : null}
+      {!total ? (
+        <div className="card pad" style={{ alignItems: "flex-start" }}>
+          <p className="empty">Витрат ще немає.</p>
+          <button type="button" className="btn" onClick={() => addStarter().catch(() => {})}>Додати стартовий набір</button>
+        </div>
+      ) : null}
 
-      <form className="toolbar" onSubmit={async (e) => {
-        e.preventDefault();
-        const n = name.trim();
-        if (!n) return;
-        try { await addCategories([{ name: n, grp }]); setName(""); } catch {}
-      }}>
-        <div>
-          <label className="label" htmlFor="c-name">Нова категорія</label>
-          <input id="c-name" className="input" placeholder="Наприклад, Подарунки" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div>
-          <label className="label" htmlFor="c-grp">Група</label>
-          <select id="c-grp" className="select" value={grp} onChange={(e) => setGrp(e.target.value as Group)}>
-            {GROUPS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
-          </select>
-        </div>
-        <button className="btn">Додати</button>
-      </form>
+      {groupsSorted.map((g) => {
+        const all = catsOf(g.id);
+        const groupHit = !query || g.name.toLowerCase().includes(query);
+        const cs = groupHit ? all : all.filter((c) => c.name.toLowerCase().includes(query));
+        if (query && !cs.length && !groupHit) return null;
+        return (
+          <section key={g.id} className={`cblock ${g.tag ? "" : "custom"} ${dnd.cls("group", g.id)}`} data-group={g.id} aria-label={g.name}>
+            <div className="cblock-head">
+              {dnd.grip("group", g.id, `категорія ${g.name}`)}
+              <span className="dot" style={{ background: g.color, width: 12, height: 12 }} />
+              {renaming === g.id ? (
+                <input className="inline-name" defaultValue={g.name} autoFocus maxLength={40} aria-label={`Нова назва для ${g.name}`}
+                  onBlur={(e) => renameGroup(g, e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRenaming(null); }} />
+              ) : <h2>{g.name}</h2>}
+              {g.tag ? <Chip color="#C9CBD1" bg="#26282E">постійна · {tagLabel(g.tag)}</Chip> : <Chip color="var(--acc-txt)" bg="var(--acc-bg)">ваша категорія</Chip>}
+              <span className="lb">{all.length} {plural(all.length, "витрата", "витрати", "витрат")}</span>
+              <span className="spacer" />
+              <button type="button" className="ib" aria-label={`Перейменувати категорію ${g.name}`} title="Перейменувати" onClick={() => setRenaming(g.id)}><Ui k="rename" size={18} /></button>
+              <button type="button" className="ib" aria-label={`Змінити категорію ${g.name}`} title="Назва й колір" onClick={() => setDialog({ kind: "group", group: g })}><Ui k="pen" size={18} /></button>
+              <button type="button" className="ib" aria-label={`Додати витрату в категорію ${g.name}`} onClick={() => setDialog({ kind: "expense", groupId: g.id })}><Ui k="plus" size={18} /></button>
+            </div>
+            {cs.length ? (
+              <ul className="clist">
+                {cs.map((c) => {
+                  const debt = debts.find((d) => d.category_id === c.id);
+                  return (
+                    <li key={c.id} data-item={c.id} className={dnd.cls("item", c.id)}>
+                      {dnd.grip("item", c.id, c.name)}
+                      <CatIcon k={iconFor(c)} color={g.color} size={34} />
+                      <span className="nm">{c.name}
+                        {!c.auto || debt ? <small>{debt ? "борг з графіком платежів" : "лише в періодах, куди її додали"}</small> : null}
+                      </span>
+                      <button type="button" className="ib small" aria-label={`Редагувати ${c.name}`} onClick={() => setDialog({ kind: "expense", cat: c })}><Ui k="pen" /></button>
+                      <Menu label={`Дії: ${c.name}`} items={[
+                        { label: "Редагувати", icon: "pen", run: () => setDialog({ kind: "expense", cat: c }) },
+                        { label: c.auto ? "Не додавати в нові періоди" : "Додавати в кожен новий період", icon: "cal", run: () => { updateCategory(c.id, { auto: !c.auto }).catch(() => {}); } },
+                        "sep",
+                        { label: "Видалити", icon: "trash", danger: true, run: () => { archiveCategory(c.id).catch(() => {}); } },
+                      ]} />
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="hint">{query ? "Нічого не знайдено." : "Перетягніть сюди витрати з інших категорій або додайте нову кнопкою «+»."}</p>
+            )}
+          </section>
+        );
+      })}
 
-      <section className="section">
-        <h2>
-          Ваші категорії
-          {archivedCount ? (
-            <small><button className="link" onClick={() => setShowArchived(!showArchived)}>
-              {showArchived ? "Сховати архів" : `Показати архів (${archivedCount})`}
-            </button></small>
-          ) : null}
-        </h2>
-        <div className="groups">
-          {GROUPS.map((g) => {
-            const cs = visible.filter((c) => c.grp === g.id);
-            if (!cs.length) return null;
-            return (
-              <div className="group" key={g.id}>
-                <header><span className="dot" style={{ background: `var(--g-${g.id})` }} /><b>{g.label}</b><span className="sum">{g.hint}</span></header>
-                {cs.map((c) => (
-                  <div className="row" key={c.id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1.4fr) minmax(0,1fr) auto", gap: 8, alignItems: "center", opacity: c.archived ? 0.55 : 1 }}>
-                    <NameInput c={c} />
-                    <select id={`grp-${c.id}`} aria-label="Група" className="select" value={c.grp}
-                      onChange={(e) => updateCategory(c.id, { grp: e.target.value as Group }).catch(() => {})}>
-                      {GROUPS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-                    </select>
-                    <button className="link" onClick={() => updateCategory(c.id, { archived: !c.archived }).catch(() => {})}>
-                      {c.archived ? "Повернути" : "В архів"}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-    </>
+      <button type="button" className="dashed" style={{ height: 56 }} onClick={() => setDialog({ kind: "group" })}><Ui k="plus" />Нова категорія</button>
+
+      {dialog?.kind === "group" ? <CategoryForm group={dialog.group} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "expense" ? <ExpenseForm cat={dialog.cat} groupId={dialog.groupId} onClose={() => setDialog(null)} /> : null}
+    </main>
   );
 }

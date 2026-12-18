@@ -1,24 +1,40 @@
-export type Group = "required" | "debt" | "savings" | "variable" | "wants" | "donations";
+/** Тег постійної категорії: за ним система знає, що це за гроші. */
+export type Tag = "required" | "debt" | "savings" | "variable" | "wants" | "donations";
 
-export const GROUPS: { id: Group; label: string; hint: string }[] = [
-  { id: "required", label: "Обов'язкове", hint: "оренда, зв'язок, навчання" },
-  { id: "debt", label: "Борги", hint: "кредитка, розстрочки" },
-  { id: "savings", label: "Накопичення", hint: "спершу заплатіть собі" },
-  { id: "variable", label: "Змінне", hint: "продукти, пальне, догляд" },
-  { id: "wants", label: "Хочу", hint: "приємні витрати" },
-  { id: "donations", label: "Донати", hint: "" },
+/** Шість постійних категорій. Їх можна перейменувати й перефарбувати, але не видалити. */
+export const PERMANENT: { tag: Tag; name: string; color: string; label: string }[] = [
+  { tag: "required", name: "Обов'язкове", color: "#5B8DEF", label: "обов'язкове" },
+  { tag: "debt", name: "Борги", color: "#FF6B6B", label: "борг" },
+  { tag: "savings", name: "Накопичення", color: "#3DD68C", label: "накопичення" },
+  { tag: "variable", name: "Змінне", color: "#F5B53D", label: "змінне" },
+  { tag: "wants", name: "Хочу", color: "#E879C6", label: "хочу" },
+  { tag: "donations", name: "Донати", color: "#2EC4B6", label: "донати" },
 ];
 
-export const groupLabel = (g: Group) => GROUPS.find((x) => x.id === g)?.label ?? g;
+export const tagLabel = (t: Tag | null) => PERMANENT.find((p) => p.tag === t)?.label ?? "";
 
+/** Кольори для нових категорій. */
+export const COLORS = ["#A48BFF", "#5B8DEF", "#2EC4B6", "#3DD68C", "#9BD84A", "#F5B53D", "#FF9F45", "#FF6B6B", "#E879C6", "#C084FC", "#94A3B8", "#F0ABFC"];
+
+/** Категорія: група витрат на зразок «Обов'язкове» чи власна «Подорожі». */
+export type Group = {
+  id: string;
+  name: string;
+  color: string;
+  tag: Tag | null;
+  sort: number;
+};
+
+/** Витрата: пункт усередині категорії («Оренда», «Інтернет»). */
 export type Category = {
   id: string;
   name: string;
-  grp: Group;
+  group_id: string;
   sort: number;
   archived: boolean;
-  /** Ключ іконки з набору застосунку; порожньо — підібрати за назвою. */
   icon: string;
+  /** Додавати в кожен новий період. */
+  auto: boolean;
 };
 
 export type Plan = {
@@ -26,26 +42,41 @@ export type Plan = {
   period: string;
   category_id: string;
   amount: number;
+  /** Скільки фактично пішло; вписується вручну. null — ще не вписано. */
+  fact: number | null;
   paid: boolean;
 };
 
-export type Txn = {
+export type IncomeKind = "period" | "extra";
+
+export type Income = {
   id: string;
-  date: string;
   period: string;
-  kind: "expense" | "income";
-  amount: number;
-  category_id: string | null;
-  note: string;
-  created_at: string;
+  name: string;
+  date: string;
+  expected: number | null;
+  received: number | null;
+  /** period — зарплата чи аванс, підставляється в новий період; extra — додатковий дохід. */
+  kind: IncomeKind;
+  sort: number;
+};
+
+export type Debt = {
+  id: string;
+  category_id: string;
+  total: number;
+  payments: number;
+  pay_day: number;
+  payment: number;
+  first_date: string;
 };
 
 export type PeriodInfo = {
   key: string;
-  expected_income: number;
-  note: string;
-  /** Категорії, приховані в цьому періоді. */
+  /** Витрати, прибрані з цього періоду. */
   hidden_categories: string[];
+  /** Зарплату й аванс у цей період уже підставляли. */
+  income_carried: boolean;
 };
 
 export type Every = "week" | "month" | "year";
@@ -54,34 +85,28 @@ export type Subscription = {
   id: string;
   name: string;
   price: number;
-  /** Перша дата списання, YYYY-MM-DD. Далі повторюється з частотою every. */
   start_date: string;
   every: Every;
   site: string;
-  /** Адреса картинки або data:-URL зменшеного логотипа; порожньо — перша літера. */
   logo: string;
   sort: number;
 };
 
-export type Settings = {
-  group_order: Group[];
-};
-
-/** Стартовий набір категорій, складений за таблицею My Finance. */
-export const STARTER_CATEGORIES: { name: string; grp: Group }[] = [
-  { name: "Оренда", grp: "required" },
-  { name: "Інтернет", grp: "required" },
-  { name: "Мобільний", grp: "required" },
-  { name: "Англійська", grp: "required" },
-  { name: "Парковка", grp: "required" },
-  { name: "Підписки", grp: "required" },
-  { name: "Кредитка", grp: "debt" },
-  { name: "Розстрочки", grp: "debt" },
-  { name: "На доларову", grp: "savings" },
-  { name: "Продукти + побут", grp: "variable" },
-  { name: "Пальне", grp: "variable" },
-  { name: "Грумінг", grp: "variable" },
-  { name: "Тварини", grp: "variable" },
-  { name: "Хочу", grp: "wants" },
-  { name: "Донати", grp: "donations" },
+/** Стартовий набір витрат, складений за таблицею My Finance. */
+export const STARTER: { name: string; tag: Tag; icon: string }[] = [
+  { name: "Оренда", tag: "required", icon: "home" },
+  { name: "Інтернет", tag: "required", icon: "wifi" },
+  { name: "Мобільний", tag: "required", icon: "phone" },
+  { name: "Англійська", tag: "required", icon: "book" },
+  { name: "Парковка", tag: "required", icon: "park" },
+  { name: "Підписки", tag: "required", icon: "repeat" },
+  { name: "Кредитка", tag: "debt", icon: "card" },
+  { name: "Розстрочки", tag: "debt", icon: "cal" },
+  { name: "На доларову", tag: "savings", icon: "dollar" },
+  { name: "Продукти + побут", tag: "variable", icon: "cart" },
+  { name: "Пальне", tag: "variable", icon: "fuel" },
+  { name: "Грумінг", tag: "variable", icon: "scissors" },
+  { name: "Тварини", tag: "variable", icon: "paw" },
+  { name: "Хочу", tag: "wants", icon: "gift" },
+  { name: "Донати", tag: "donations", icon: "heart" },
 ];

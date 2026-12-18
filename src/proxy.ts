@@ -51,7 +51,7 @@ async function guard(request: NextRequest) {
   }
   if (signedIn && isLogin) {
     const url = request.nextUrl.clone();
-    url.pathname = "/";
+    url.pathname = "/plan";
     return NextResponse.redirect(url);
   }
   return response;

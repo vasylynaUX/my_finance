@@ -6,8 +6,8 @@ import { money } from "@/lib/format";
 import { parseIso, periodLabel, periodRange, todayIso } from "@/lib/period";
 import { chargesIn, domainOf, faviconUrl, guessSite, shrinkImage } from "@/lib/subscriptions";
 import type { Every, Subscription } from "@/lib/types";
-import { Ui } from "./icons";
-import { Modal } from "./modal";
+import { Ui } from "@/components/ui/icons";
+import { Modal } from "@/components/ui/kit";
 
 const MONTHS = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
 const dayLabel = (iso: string) => { const d = parseIso(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
@@ -26,7 +26,7 @@ export function Logo({ name, logo, size = 36 }: { name: string; logo: string; si
 
 /** Блок «Мої підписки»: що списується в поточному періоді. */
 export function Subscriptions() {
-  const { period, subscriptions, planTools } = useBudget();
+  const { period, subscriptions, today } = useBudget();
   const [edit, setEdit] = useState<Subscription | "new" | null>(null);
   const { start, end } = periodRange(period);
 
@@ -37,51 +37,48 @@ export function Subscriptions() {
   const others = subscriptions.filter((s) => !charges.some((c) => c.s.id === s.id));
 
   return (
-    <section className="pl-card" aria-labelledby="subs-title">
-      <div className="pl-card-head">
-        <div style={{ flex: 1 }}>
+    <section className="card pad" aria-labelledby="subs-title" style={{ gap: 4 }}>
+      <div className="row" style={{ flexWrap: "nowrap", marginBottom: 4 }}>
+        <div className="spacer" style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
           <h2 id="subs-title">Мої підписки</h2>
-          <span className="note">{periodLabel(period)}</span>
+          <span className="lb">{periodLabel(period)}</span>
         </div>
-        <button type="button" className="pl-ib" aria-label="Додати підписку" onClick={() => setEdit("new")} disabled={!planTools}>
+        <button type="button" className="ib small" aria-label="Додати підписку" onClick={() => setEdit("new")}>
           <Ui k="plus" size={18} />
         </button>
       </div>
-
-      {!planTools ? (
-        <p className="note">Підписки з&apos;являться після оновлення бази (міграція 20261219000000_plan_tools.sql).</p>
-      ) : (
+      {(
         <>
           {charges.length ? (
             <ul className="sub-list">
               {charges.map(({ s, date }) => (
                 <li key={`${s.id}-${date}`}>
                   <Logo name={s.name} logo={s.logo} />
-                  <div className="sub-what"><b>{s.name}</b><span>списання {dayLabel(date)}{date < todayIso() ? " · вже було" : ""}</span></div>
+                  <div className="sub-what"><b>{s.name}</b><span>списання {dayLabel(date)}{date < today ? " · вже було" : ""}</span></div>
                   <b className="sub-price">{money(s.price)}</b>
-                  <button type="button" className="pl-ib small" aria-label={`Редагувати підписку ${s.name}`} onClick={() => setEdit(s)}>
+                  <button type="button" className="ib small" aria-label={`Редагувати підписку ${s.name}`} onClick={() => setEdit(s)}>
                     <Ui k="pen" />
                   </button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="note">У цьому періоді списань немає.</p>
+            <p className="empty" style={{ padding: "8px 0" }}>У цьому періоді списань немає.</p>
           )}
-          <button type="button" className="pl-dashed" onClick={() => setEdit("new")}><Ui k="plus" />Додати підписку</button>
+          <button type="button" className="dashed" style={{ marginTop: 8 }} onClick={() => setEdit("new")}><Ui k="plus" />Додати підписку</button>
           {charges.length ? (
-            <div className="pl-total"><span className="note">Разом за період</span><b>{money(total)}</b></div>
+            <div className="row" style={{ justifyContent: "space-between", paddingTop: 10 }}><span className="lb">Разом за період</span><b className="num">{money(total)}</b></div>
           ) : null}
           {others.length ? (
-            <details className="sub-others">
-              <summary>Інші підписки ({others.length}) — списуються в інші періоди</summary>
+            <details style={{ marginTop: 8 }}>
+              <summary className="lb" style={{ padding: "8px 0" }}>Інші підписки ({others.length}) — списуються в інші періоди</summary>
               <ul className="sub-list">
                 {others.map((s) => (
                   <li key={s.id}>
                     <Logo name={s.name} logo={s.logo} size={30} />
                     <div className="sub-what"><b>{s.name}</b></div>
                     <span className="sub-price">{money(s.price)}</span>
-                    <button type="button" className="pl-ib small" aria-label={`Редагувати підписку ${s.name}`} onClick={() => setEdit(s)}><Ui k="pen" /></button>
+                    <button type="button" className="ib small" aria-label={`Редагувати підписку ${s.name}`} onClick={() => setEdit(s)}><Ui k="pen" /></button>
                   </li>
                 ))}
               </ul>
@@ -127,31 +124,31 @@ function SubscriptionForm({ sub, onClose }: { sub?: Subscription; onClose: () =>
       footer={
         <>
           {sub ? (confirmDel ? (
-            <span className="pl-confirm">Видалити підписку?
-              <button type="button" className="pl-btn danger" disabled={busy}
+            <span className="confirm">Видалити підписку?
+              <button type="button" className="btn danger" disabled={busy}
                 onClick={async () => { setBusy(true); try { await deleteSubscription(sub.id); showToast(`Підписку «${sub.name}» видалено`); onClose(); } catch { setBusy(false); } }}>Так</button>
-              <button type="button" className="pl-btn" onClick={() => setConfirmDel(false)}>Ні</button>
+              <button type="button" className="btn" onClick={() => setConfirmDel(false)}>Ні</button>
             </span>
-          ) : <button type="button" className="pl-btn danger" onClick={() => setConfirmDel(true)}><Ui k="trash" />Видалити</button>) : null}
-          <span style={{ flex: 1 }} />
-          <button type="button" className="pl-btn" onClick={onClose}>Скасувати</button>
-          <button type="submit" form="sub-form" className="pl-btn pri" disabled={busy || !name.trim()}>Зберегти</button>
+          ) : <button type="button" className="btn danger" onClick={() => setConfirmDel(true)}><Ui k="trash" />Видалити</button>) : null}
+          <span className="spacer" />
+          <button type="button" className="btn" onClick={onClose}>Скасувати</button>
+          <button type="submit" form="sub-form" className="btn pri" disabled={busy || !name.trim()}>Зберегти</button>
         </>
       }>
-      <form id="sub-form" className="pl-form" onSubmit={save}>
-        <fieldset className="pl-field">
-          <legend className="label">Іконка</legend>
+      <form id="sub-form" onSubmit={save} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <fieldset className="field">
+          <legend className="lb">Іконка</legend>
           <div className="sub-logo-row">
             <Logo name={name || "?"} logo={logo} size={72} />
-            <div className="sub-logo-tools">
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
               <div style={{ display: "flex", gap: 8 }}>
                 <input aria-label="Сайт сервісу" className="input" placeholder="Сайт сервісу, напр. netflix.com" value={site}
                   onChange={(e) => setSite(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); pull(); } }} />
-                <button type="button" className="pl-btn" onClick={() => pull()}>Підтягнути</button>
+                <button type="button" className="btn" onClick={() => pull()}>Підтягнути</button>
               </div>
-              <div className="pl-chips small">
-                <button type="button" onClick={() => file.current?.click()}><Ui k="upload" size={14} />Завантажити своє</button>
-                <button type="button" onClick={() => setLogo("")}>Без іконки — перша літера</button>
+              <div className="row">
+                <button type="button" className="btn small" onClick={() => file.current?.click()}><Ui k="upload" size={14} />Завантажити своє</button>
+                <button type="button" className="btn small" onClick={() => setLogo("")}>Без іконки — перша літера</button>
               </div>
               <input ref={file} type="file" accept="image/*" hidden onChange={async (e) => {
                 const f = e.target.files?.[0];
@@ -160,35 +157,35 @@ function SubscriptionForm({ sub, onClose }: { sub?: Subscription; onClose: () =>
               }} />
             </div>
           </div>
-          <p className="note" style={{ margin: "6px 0 0", fontSize: 12 }}>Для відомих сервісів логотип підтягнеться сам, щойно введете назву.</p>
+          <p className="lb" style={{ margin: "6px 0 0", fontSize: 12 }}>Для відомих сервісів логотип підтягнеться сам, щойно введете назву.</p>
         </fieldset>
 
-        <div className="pl-field">
-          <label className="label" htmlFor="sf-name">Назва підписки</label>
+        <div className="field">
+          <label className="lb" htmlFor="sf-name">Назва підписки</label>
           <input id="sf-name" className="input" value={name} maxLength={60} autoFocus={!sub} placeholder="Наприклад, YouTube Premium"
             onChange={(e) => setName(e.target.value)}
             onBlur={() => { if (!site && !logo) { const g = guessSite(name); if (g) pull(g); } }} />
         </div>
-        <div className="pl-two">
-          <div className="pl-field">
-            <label className="label" htmlFor="sf-price">Ціна, ₴</label>
+        <div className="two">
+          <div className="field">
+            <label className="lb" htmlFor="sf-price">Ціна, ₴</label>
             <input id="sf-price" className="input" inputMode="decimal" placeholder="0" value={price}
               style={{ textAlign: "right", fontWeight: 700 }} onChange={(e) => setPrice(e.target.value)} />
           </div>
-          <div className="pl-field">
-            <label className="label" htmlFor="sf-date">Дата списання</label>
+          <div className="field">
+            <label className="lb" htmlFor="sf-date">Дата списання</label>
             <input id="sf-date" className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
           </div>
         </div>
-        <fieldset className="pl-field">
-          <legend className="label">Як часто</legend>
-          <div className="seg pl-seg three" role="group" aria-label="Як часто">
+        <fieldset className="field">
+          <legend className="lb">Як часто</legend>
+          <div className="seg dark grid3" role="group" aria-label="Як часто">
             {([["month", "Щомісяця"], ["week", "Щотижня"], ["year", "Щороку"]] as const).map(([v, l]) => (
               <button key={v} type="button" aria-pressed={every === v} onClick={() => setEvery(v)}>{l}</button>
             ))}
           </div>
         </fieldset>
-        <p className="note" style={{ margin: 0 }}>Підписка з&apos;являтиметься в кожному періоді, на який припадає списання.</p>
+        <p className="lb" style={{ margin: 0, lineHeight: 1.5 }}>Підписка з&apos;явиться в кожному періоді, на який припадає дата списання, і додасться до плану витрати «Підписки».</p>
       </form>
     </Modal>
   );

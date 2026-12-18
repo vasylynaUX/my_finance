@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { BrandLogo } from "@/components/ui/icons";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -17,25 +18,25 @@ export default function Login() {
     const { error } = await createClient().auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
     if (error) return setError("Неправильна пошта або пароль");
-    router.replace("/");
+    router.replace("/plan");
     router.refresh();
   }
 
   return (
     <main style={{ minHeight: "100%", display: "grid", placeItems: "center", padding: 16 }}>
       <form onSubmit={submit} style={{ width: "100%", maxWidth: 400, display: "grid", gap: 16 }}>
-        <div className="brand" style={{ fontSize: 22 }}><i aria-hidden />Мій бюджет</div>
+        <div className="brand" style={{ fontSize: 18 }}><BrandLogo size={36} />МІЙ БЮДЖЕТ</div>
         <h1 style={{ fontSize: 36, lineHeight: 1.05, letterSpacing: "-0.03em", margin: 0 }}>Вхід</h1>
-        <div>
-          <label className="label" htmlFor="email">Пошта</label>
+        <div className="field">
+          <label className="lb" htmlFor="email">Пошта</label>
           <input id="email" className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
-        <div>
-          <label className="label" htmlFor="password">Пароль</label>
+        <div className="field">
+          <label className="lb" htmlFor="password">Пароль</label>
           <input id="password" className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         {error ? <div className="warn" role="alert" style={{ marginTop: 0 }}>{error}</div> : null}
-        <button className="btn" disabled={busy}>{busy ? "Входжу…" : "Увійти"}</button>
+        <button className="btn pri" disabled={busy}>{busy ? "Входжу…" : "Увійти"}</button>
       </form>
     </main>
   );
