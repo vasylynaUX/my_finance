@@ -5,7 +5,7 @@ import "./globals.css";
 const inter = Inter({ variable: "--font-inter", subsets: ["latin", "cyrillic"] });
 
 export const metadata: Metadata = {
-  title: "Мій бюджет",
+  title: "Простір",
   description: "Особистий план витрат і контроль бюджету за періодами",
 };
 

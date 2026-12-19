@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { BrandLogo } from "@/components/ui/icons";
+import { BrandLogo } from "@/components/ui/brand-logo";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -25,7 +25,7 @@ export default function Login() {
   return (
     <main style={{ minHeight: "100%", display: "grid", placeItems: "center", padding: 16 }}>
       <form onSubmit={submit} style={{ width: "100%", maxWidth: 400, display: "grid", gap: 16 }}>
-        <div className="brand" style={{ fontSize: 18 }}><BrandLogo size={36} />МІЙ БЮДЖЕТ</div>
+        <div className="brand" style={{ fontSize: 18 }}><BrandLogo size={36} />ПРОСТІР</div>
         <h1 style={{ fontSize: 36, lineHeight: 1.05, letterSpacing: "-0.03em", margin: 0 }}>Вхід</h1>
         <div className="field">
           <label className="lb" htmlFor="email">Пошта</label>

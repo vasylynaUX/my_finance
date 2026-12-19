@@ -124,13 +124,3 @@ export function Ui({ k, size = 16, stroke = 2 }: { k: keyof typeof UI; size?: nu
 }
 
 /** Логотип «Гаманець». */
-export function BrandLogo({ size = 32 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="9" fill="var(--acc)" />
-      <rect x="6" y="9" width="20" height="15" rx="3.5" fill="none" stroke="#fff" strokeWidth="2.2" />
-      <path d="M9 9l11-4 2 4" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinejoin="round" />
-      <circle cx="21.5" cy="16.5" r="1.8" fill="#fff" />
-    </svg>
-  );
-}
