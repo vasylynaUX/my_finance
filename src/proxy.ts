@@ -18,6 +18,8 @@ export async function proxy(request: NextRequest) {
 
 async function guard(request: NextRequest) {
   if (process.env.NEXT_PUBLIC_DEMO === "1") return NextResponse.next({ request });
+  // Сторінка вішліста за посиланням відкривається гостям без входу.
+  if (request.nextUrl.pathname.startsWith("/w/")) return NextResponse.next({ request });
   if (!SUPABASE_URL || !SUPABASE_KEY) {
     return new NextResponse(
       "Не налаштовано підключення до Supabase: додайте NEXT_PUBLIC_SUPABASE_URL і NEXT_PUBLIC_SUPABASE_ANON_KEY у Vercel → Settings → Environment Variables і зробіть Redeploy.",

@@ -12,6 +12,7 @@ const NAV = [
   { href: "/categories", label: "Категорії" },
   { href: "/operations", label: "Операції" },
   { href: "/goals", label: "Цілі" },
+  { href: "/wishlist", label: "Вішліст" },
 ];
 
 function Frame({ children }: { children: React.ReactNode }) {
