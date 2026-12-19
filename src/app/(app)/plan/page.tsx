@@ -112,15 +112,6 @@ export default function PlanPage() {
   const left = daysLeft(period, today);
   const groupSum = (g: Group) => rows.filter((r) => r.group.id === g.id).reduce((s, r) => s + r.plan, 0);
   const barBase = Math.max(t.base, t.planned, 1);
-  const quick = [...rows.filter((r) => r.group.tag === "savings"), ...rows.filter((r) => r.group.tag === "debt")].slice(0, 3);
-
-  async function addFree(r: Row) {
-    const before = r.plan;
-    try {
-      await setPlan(period, r.cat.id, { amount: before + t.free });
-      showToast(`${money(t.free)} додано в «${r.cat.name}»`, { label: "Скасувати", run: () => { setPlan(period, r.cat.id, { amount: before }).catch(() => {}); } });
-    } catch {}
-  }
 
   function rename(cat: Category, name: string) {
     setRenaming(null);
@@ -223,17 +214,6 @@ export default function PlanPage() {
         <div className="legend">
           {groupsSorted.map((g) => <span key={g.id}><i style={{ background: g.color }} />{g.name} {money(groupSum(g))}</span>)}
         </div>
-        {t.free > 0 && quick.length ? (
-          <div className="quick">
-            <span style={{ fontSize: 14, color: "#C9CBD1", marginRight: 4 }}>Вільні <b className="ok-t">{money(t.free)}</b> — куди відкласти?</span>
-            {quick.map((r) => (
-              <button key={r.cat.id} type="button" className="btn" onClick={() => addFree(r)}
-                style={{ height: 40, borderColor: `${r.group.color}55`, background: `${r.group.color}1A`, color: r.group.color }}>
-                + {r.cat.name}
-              </button>
-            ))}
-          </div>
-        ) : null}
       </section>
 
       <div className="plan-grid">

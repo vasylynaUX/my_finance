@@ -5,7 +5,7 @@ import { useBudget } from "@/components/budget";
 import { CatIcon, ICON_KEYS, ICONS, Svg, iconFor } from "@/components/ui/icons";
 import { ConfirmDelete, Modal } from "@/components/ui/kit";
 import { money, num } from "@/lib/format";
-import { parseMoney, planOf } from "@/lib/logic";
+import { parseMoney, planOf, visibleIn } from "@/lib/logic";
 import { periodLabel } from "@/lib/period";
 import type { Category } from "@/lib/types";
 
@@ -18,7 +18,7 @@ export function ExpenseForm({ cat, groupId, period, onClose, onMove }: {
   onMove?: (id: string) => void;
 }) {
   const b = useBudget();
-  const { groupsSorted, addCategory, updateCategory, archiveCategory, setPlan, showToast } = b;
+  const { groupsSorted, catsOf, addCategory, updateCategory, archiveCategory, setPlan, addToPeriod, showToast } = b;
   const plan = cat && period ? planOf(b, period, cat.id) : undefined;
 
   const [name, setName] = useState(cat?.name ?? "");
@@ -27,10 +27,20 @@ export function ExpenseForm({ cat, groupId, period, onClose, onMove }: {
   const [amount, setAmount] = useState(plan?.amount ? num(plan.amount) : "");
   const [fact, setFact] = useState(plan?.fact != null ? num(plan.fact) : "");
   const [paid, setPaid] = useState(plan?.paid ?? false);
-  const [auto, setAuto] = useState(cat?.auto ?? true);
+  const [auto, setAuto] = useState(cat?.auto ?? false);
   const [busy, setBusy] = useState(false);
+  /** Наявна витрата, вибрана замість створення нової. */
+  const [pick, setPick] = useState<Category | null>(null);
 
   const group = groupsSorted.find((g) => g.id === gid);
+  // Витрати цієї категорії, яких ще немає в плані періоду.
+  const existing = !cat && period ? catsOf(gid).filter((c) => !visibleIn(b, c, period)) : [];
+  const choose = (c: Category | null) => {
+    setPick(c);
+    setName(c?.name ?? "");
+    setIcon(c ? iconFor(c) : "");
+    if (c) setAuto(c.auto);
+  };
   const color = group?.color ?? "#A48BFF";
   const shownIcon = icon || iconFor({ icon: "", name });
   const planValue = parseMoney(amount) ?? 0;
@@ -41,6 +51,13 @@ export function ExpenseForm({ cat, groupId, period, onClose, onMove }: {
     if (!n || !gid) return;
     setBusy(true);
     try {
+      if (pick && period) {
+        await addToPeriod(period, pick.id, { amount: planValue, fact: parseMoney(fact), paid });
+        if (auto !== pick.auto) await updateCategory(pick.id, { auto });
+        showToast(`«${pick.name}» додано в план`);
+        onClose();
+        return;
+      }
       let id = cat?.id;
       if (cat) {
         const patch: Partial<Category> = {};
@@ -78,7 +95,7 @@ export function ExpenseForm({ cat, groupId, period, onClose, onMove }: {
           ) : null}
           <span className="spacer" />
           <button type="button" className="btn" onClick={onClose}>Скасувати</button>
-          <button type="submit" form="expense-form" className="btn pri" disabled={busy || !name.trim()}>{cat ? "Зберегти" : "Створити"}</button>
+          <button type="submit" form="expense-form" className="btn pri" disabled={busy || !name.trim()}>{cat ? "Зберегти" : pick ? "Додати в план" : "Створити"}</button>
         </>
       }>
       <form id="expense-form" onSubmit={save} style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -86,6 +103,33 @@ export function ExpenseForm({ cat, groupId, period, onClose, onMove }: {
           <CatIcon k={shownIcon} color={color} size={48} />
           <div><b>{name.trim() || "Нова витрата"}</b><span>{group?.name}{period ? ` · план ${money(planValue)}` : ""}</span></div>
         </div>
+        <fieldset className="field">
+          <legend className="lb">Категорія</legend>
+          <div className="chips">
+            {groupsSorted.map((g) => (
+              <button key={g.id} type="button" aria-pressed={gid === g.id} onClick={() => { setGid(g.id); if (pick) choose(null); }} style={{ ["--c" as string]: g.color }}>
+                <span className="dot" style={{ background: g.color, width: 8, height: 8 }} />{g.name}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {!cat && period ? (
+          <fieldset className="field">
+            <legend className="lb">Вибрати з наявних у «{group?.name}»</legend>
+            {existing.length ? (
+              <div className="chips">
+                {existing.map((c) => (
+                  <button key={c.id} type="button" aria-pressed={pick?.id === c.id} style={{ ["--c" as string]: color }}
+                    onClick={() => choose(pick?.id === c.id ? null : c)}>
+                    <Svg k={iconFor(c)} size={16} />{c.name}
+                  </button>
+                ))}
+              </div>
+            ) : <p className="lb" style={{ margin: 0 }}>Усі витрати цієї категорії вже в плані. Створіть нову нижче.</p>}
+          </fieldset>
+        ) : null}
+        {pick ? null : (
+          <>
         <div className="field">
           <label className="lb" htmlFor="ef-name">Назва</label>
           <input id="ef-name" className="input" value={name} maxLength={60} autoFocus={!cat}
@@ -102,16 +146,8 @@ export function ExpenseForm({ cat, groupId, period, onClose, onMove }: {
             ))}
           </div>
         </fieldset>
-        <fieldset className="field">
-          <legend className="lb">Категорія</legend>
-          <div className="chips">
-            {groupsSorted.map((g) => (
-              <button key={g.id} type="button" aria-pressed={gid === g.id} onClick={() => setGid(g.id)} style={{ ["--c" as string]: g.color }}>
-                <span className="dot" style={{ background: g.color, width: 8, height: 8 }} />{g.name}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+          </>
+        )}
         {period ? (
           <>
             <div className="two">

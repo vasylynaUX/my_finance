@@ -56,6 +56,8 @@ type Ctx = Snapshot & {
   setPaid: (period: string, ids: string[], paid: boolean) => Promise<void>;
   setVisible: (period: string, visible: string[]) => Promise<void>;
   removeFromPeriod: (period: string, ids: string[]) => Promise<void>;
+  /** Додає наявну витрату в план періоду. */
+  addToPeriod: (period: string, categoryId: string, patch: PlanPatch) => Promise<void>;
   /** Ховає порожні категорії на «Плані» цього періоду або показує їх знову. */
   hideGroups: (period: string, groupIds: string[], hide: boolean) => Promise<void>;
   movePlans: (ids: string[], from: string, to: string, mode: MoveMode) => Promise<void>;
@@ -316,6 +318,14 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
             })().catch(() => {});
           },
         });
+      },
+
+      async addToPeriod(p, categoryId, patch) {
+        const info = periodInfo(D(), p);
+        if (info.hidden_categories.includes(categoryId)) {
+          await savePeriod({ ...info, hidden_categories: info.hidden_categories.filter((h) => h !== categoryId) });
+        }
+        await upsertPlans([{ period: p, category_id: categoryId, ...patch }]);
       },
 
       async hideGroups(p, groupIds, hide) {

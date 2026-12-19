@@ -34,7 +34,13 @@ export function Subscriptions() {
     .flatMap((s) => chargesIn(s, start, end).map((date) => ({ s, date })))
     .sort((a, b) => a.date.localeCompare(b.date));
   const total = charges.reduce((sum, c) => sum + c.s.price, 0);
-  const others = subscriptions.filter((s) => !charges.some((c) => c.s.id === s.id));
+  // Решта підписок — з датою найближчого списання після цього періоду.
+  const after = isoDate(new Date(parseIso(end).getFullYear(), parseIso(end).getMonth(), parseIso(end).getDate() + 1));
+  const far = isoDate(new Date(parseIso(end).getFullYear() + 2, parseIso(end).getMonth(), parseIso(end).getDate()));
+  const others = subscriptions
+    .filter((s) => !charges.some((c) => c.s.id === s.id))
+    .map((s) => ({ s, next: chargesIn(s, after, far)[0] ?? null }))
+    .sort((a, b) => (a.next ?? "9").localeCompare(b.next ?? "9"));
 
   return (
     <section className="card pad" aria-labelledby="subs-title" style={{ gap: 4 }}>
@@ -43,8 +49,9 @@ export function Subscriptions() {
           <h2 id="subs-title">Мої підписки</h2>
           <span className="lb">{periodLabel(period)}</span>
         </div>
-        <button type="button" className="ib small" aria-label="Додати підписку" onClick={() => setEdit("new")}>
-          <Ui k="plus" size={18} />
+        <button type="button" className="btn small" style={{ borderColor: "#4B3F8A", background: "var(--acc-bg)", color: "#E6E0FF", fontWeight: 600 }}
+          aria-label="Додати підписку" onClick={() => setEdit("new")}>
+          <Ui k="plus" size={16} stroke={2.4} />Додати
         </button>
       </div>
       {(
@@ -65,18 +72,20 @@ export function Subscriptions() {
           ) : (
             <p className="empty" style={{ padding: "8px 0" }}>У цьому періоді списань немає.</p>
           )}
-          <button type="button" className="dashed" style={{ marginTop: 8 }} onClick={() => setEdit("new")}><Ui k="plus" />Додати підписку</button>
           {charges.length ? (
-            <div className="row" style={{ justifyContent: "space-between", paddingTop: 10 }}><span className="lb">Разом за період</span><b className="num">{money(total)}</b></div>
+            <div className="row" style={{ justifyContent: "space-between", padding: "12px 0 4px", borderTop: "1px solid var(--line)" }}><span className="lb">Разом за період</span><b className="num">{money(total)}</b></div>
           ) : null}
           {others.length ? (
-            <details style={{ marginTop: 8 }}>
-              <summary className="lb" style={{ padding: "8px 0" }}>Інші підписки ({others.length}) — списуються в інші періоди</summary>
+            <details className="sub-others">
+              <summary className="row" style={{ minHeight: 44 }}>
+                <span className="spacer" style={{ fontSize: 14, color: "#C9CBD1" }}>Інші підписки ({others.length})<span className="lb"> · списуються в інші періоди</span></span>
+                <span className="chev"><Ui k="chevron" /></span>
+              </summary>
               <ul className="sub-list">
-                {others.map((s) => (
+                {others.map(({ s, next }) => (
                   <li key={s.id}>
                     <Logo name={s.name} logo={s.logo} size={30} />
-                    <div className="sub-what"><b>{s.name}</b></div>
+                    <div className="sub-what"><b>{s.name}</b><span>{next ? `наступне списання ${dayLabel(next)}${parseIso(next).getFullYear() !== parseIso(end).getFullYear() ? ` ${parseIso(next).getFullYear()}` : ""}` : "списань більше немає"}</span></div>
                     <span className="sub-price">{money(s.price)}</span>
                     <button type="button" className="ib small" aria-label={`Редагувати підписку ${s.name}`} onClick={() => setEdit(s)}><Ui k="pen" /></button>
                   </li>
