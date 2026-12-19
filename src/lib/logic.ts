@@ -100,14 +100,20 @@ export function scheduleByPeriod(debt: Debt): Map<string, number> {
   return m;
 }
 
+/** Стан боргу. Платежі з датою до того дня, коли борг завели на сайті, вважаються сплаченими:
+ *  їх робили ще до обліку тут. Далі сплачено = факти платежів на «Плані». */
 export function debtStatus(d: Data, debt: Debt, today: string) {
   const facts = d.plans.filter((p) => p.category_id === debt.category_id);
-  const paid = sum(facts.map((p) => p.fact ?? 0));
+  const factSum = sum(facts.map((p) => p.fact ?? 0));
   const dates = schedule(debt);
   const paidPeriods = new Set(facts.filter((p) => (p.fact ?? 0) > 0).map((p) => p.period));
-  const done = dates.filter((x) => paidPeriods.has(periodOf(x))).length;
-  const next = dates.find((x) => x >= today && !paidPeriods.has(periodOf(x))) ?? null;
-  return { paid, remaining: Math.max(0, debt.total - paid), done: Math.min(done, debt.payments), next, dates, paidPeriods };
+  const since = debt.created_at ? debt.created_at.slice(0, 10) : today;
+  const before = dates.filter((x) => x < since && !paidPeriods.has(periodOf(x)));
+  const paidDates = new Set([...before, ...dates.filter((x) => paidPeriods.has(periodOf(x)))]);
+  const paid = factSum + before.length * debt.payment;
+  const done = Math.min(paidDates.size, debt.payments);
+  const next = dates.find((x) => x >= today && !paidDates.has(x)) ?? null;
+  return { paid, remaining: Math.max(0, debt.total - paid), done, next, dates, paidPeriods, paidDates, before: before.length };
 }
 
 // ——— Періоди для аналітики ———

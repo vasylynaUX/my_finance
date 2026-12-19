@@ -43,7 +43,7 @@ const COLS: Record<Table, string> = {
   categories: "id,name,group_id,sort,archived,icon,auto",
   plans: "id,period,category_id,amount,fact,paid",
   incomes: "id,period,name,date,expected,received,kind,sort",
-  debts: "id,category_id,total,payments,pay_day,payment,first_date",
+  debts: "id,category_id,total,payments,pay_day,payment,first_date,created_at",
   subscriptions: "id,name,price,start_date,every,site,logo,sort",
 };
 
@@ -147,7 +147,7 @@ function demoStore(): Store {
   return {
     async load() { return read(); },
     async insert(table, rows) {
-      const made = rows.map((r) => ({ ...r, id: crypto.randomUUID() })) as unknown as Rows[typeof table][];
+      const made = rows.map((r) => ({ ...r, id: crypto.randomUUID(), ...(table === "debts" ? { created_at: new Date().toISOString() } : {}) })) as unknown as Rows[typeof table][];
       mut((s) => { list(s, table).push(...(made as unknown as { id: string }[])); });
       return made;
     },
