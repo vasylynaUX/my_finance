@@ -529,3 +529,105 @@ section.drop-into { outline: 2px dashed var(--acc); outline-offset: 2px; }
   .wl-newlink { flex-direction: column; align-items: flex-start; }
 }
 @media (max-width: 360px) { .nav a { padding: 10px 5px; font-size: 12px; } }
+
+/* ——— Адаптивність: телефони (iPhone, Android), планшети, десктоп ——— */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { -webkit-tap-highlight-color: transparent; }
+.pbar-t { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pbar-end { margin-left: auto; }
+.inc-sum { min-height: 44px; padding-right: 170px; }
+.inc-add { position: absolute; top: 12px; right: 20px; height: 40px; }
+.nav-ico { display: none; }
+.goal-tabs { align-self: flex-start; flex-wrap: wrap; }
+
+/* Сенсорні екрани: поля 16px, інакше iPhone збільшує сторінку при фокусі; галочки й дрібні кнопки більші під палець. */
+@media (pointer: coarse) {
+  .in, .input, .search input, .search select, .inline-name, .mf-text, select, textarea { font-size: 16px; }
+  .ck { width: 26px; height: 26px; }
+  .sel { width: 24px; height: 24px; }
+  .mf-open { width: 32px; height: 32px; }
+  .hd { width: 30px; height: 30px; }
+  .hd-grid { grid-template-columns: repeat(auto-fill, 30px); }
+}
+
+/* Планшет: чотири плитки підсумків в один ряд, а не 3 + 1. */
+@media (min-width: 761px) {
+  .tiles:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 1100px) {
+  .goal-add { flex-wrap: wrap; }
+  .goal-add .input { flex: 1 1 220px; }
+}
+
+/* На пристроях без наведення інструменти картки мудборду видно завжди — текст не ховається під ними. */
+@media (hover: none) {
+  .mood-card.text .mood-text { padding-top: 52px; }
+}
+
+@media (max-width: 760px) {
+  /* Нижнє меню з іконками, з відступом над смугою жестів. */
+  .top-in { padding-top: calc(10px + env(safe-area-inset-top)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+  .nav { padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
+  .nav a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; border-radius: 14px; font-size: 12px; }
+  .nav a[aria-current="page"] { background: transparent; color: #E3DBFF; }
+  .nav a[aria-current="page"] .nav-ico { background: var(--acc-bg); }
+  .nav-ico { display: grid; place-items: center; width: 56px; height: 30px; border-radius: 999px; }
+  .wrap { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+
+  /* Період: стрілки по боках назви, дії — окремим рядком. */
+  .pbar-per { gap: 10px; flex-wrap: nowrap; }
+  .pbar-per:has(.pbar-end), .pbar-per:has(.pbar-now) { flex-wrap: wrap; }
+  .pbar-t { flex: 1 1 0; min-width: 0; }
+  .pbar-per h1 { font-size: 22px; }
+  .pbar-now, .pbar-end { flex: 1 1 100%; margin-left: 0; }
+  .pbar-end > * { width: 100%; }
+  .pbar-end .btn { width: 100%; }
+
+  /* Доходи періоду: кнопка «Додати» стає круглою іконкою. */
+  .inc-sum { padding-right: 52px; flex-wrap: nowrap; }
+  .inc-sum .lb { display: none; }
+  details[open] > .inc-sum + * { padding-top: 4px; }
+  .inc-add { width: 44px; padding: 0; right: 16px; }
+  .inc-add-t { display: none; }
+
+  /* Шапки категорій: назва й кнопки в першому рядку, лічильники — у другому. */
+  .grp-head::after, .cblock-head::after { content: ""; order: 1; flex-basis: 100%; height: 0; }
+  .grp-head > .lb, .cblock-head > .lb, .cblock-head > .chip { order: 2; }
+  .grp-head > .lb { padding: 0 0 6px 66px; margin-top: -6px; }
+  .cblock-head > .chip { margin-left: 36px; }
+  .cblock-head { row-gap: 4px; padding-bottom: 10px; }
+  .grp-head h3, .cblock-head h2 { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .grp-head > .spacer, .cblock-head > .spacer { display: none; }
+  .cblock-head { gap: 4px 6px; }
+  .grp .t tbody tr > .c-paid::before { content: "Оплачено"; display: block; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+  .grp .t tbody tr > .c-paid { padding: 0 2px !important; }
+
+  /* Таблиці доходів і операцій — картками. */
+  .t.stack { min-width: 0 !important; }
+  .t.stack thead { display: none; }
+  .t.stack tbody tr { display: grid; align-items: center; column-gap: 10px; row-gap: 6px; padding: 12px 0; border-bottom: 1px solid #1F2125; }
+  .t.stack tbody tr:last-child { border-bottom: 0; }
+  .t.stack tbody tr > * { border: 0 !important; padding: 0 !important; min-width: 0; }
+  .t.stack .c-name { grid-area: name; }
+  .t.stack .c-date { grid-area: date; color: var(--muted); font-size: 13px; }
+  .t.stack .c-type { grid-area: type; }
+  .t.stack .c-exp { grid-area: exp; }
+  .t.stack .c-got { grid-area: got; }
+  .t.stack .c-more, .t.stack .c-act { grid-area: more; }
+  .t.stack .c-exp::before { content: "Очікувано"; }
+  .t.stack .c-got::before { content: "Отримано"; }
+  .t.stack .c-exp::before, .t.stack .c-got::before { display: block; font-size: 11px; color: var(--muted); text-align: left; margin-bottom: 2px; font-weight: 400; }
+  .t.stack .in { width: 100%; }
+  .inc-t tbody tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; grid-template-areas: "name name more" "exp got ."; }
+  .inc-t .c-date { display: none; }
+  .t.stack.ops-t tbody tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "name name more" "date type type" "exp got got"; padding: 12px 16px; }
+  .ops-t .c-exp, .ops-t .c-got { text-align: left !important; font-size: 16px; color: var(--ink); }
+  .ops-t .c-got.ok-t { color: var(--ok); }
+
+  /* Цілі: чотири вкладки сіткою 2 × 2. */
+  .goal-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-self: stretch; }
+  .goal-tabs button { padding: 0 8px; }
+}
+/* Телефон горизонтально: шапка не займає й так невисокий екран. */
+@media (max-height: 500px) and (orientation: landscape) { .top { position: static; } }

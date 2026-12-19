@@ -163,7 +163,7 @@ export default function PlanPage() {
 
       <section className="card" aria-labelledby="inc-title" style={{ position: "relative", padding: "12px 20px" }}>
         <details>
-          <summary className="row" style={{ minHeight: 44, paddingRight: 170 }}>
+          <summary className="row inc-sum">
             <span className="chev"><Ui k="chevron" /></span>
             <h2 id="inc-title">Доходи періоду</h2>
             <span className="lb">{t.incomes.length} {plural(t.incomes.length, "дохід", "доходи", "доходів")} · очікується {money(t.expected)} · отримано {money(t.received)}</span>
@@ -171,19 +171,19 @@ export default function PlanPage() {
           <div style={{ paddingTop: 8 }}>
             {t.incomes.length ? (
               <div className="scroll-x">
-                <table className="t" style={{ minWidth: 560 }}>
+                <table className="t stack inc-t" style={{ minWidth: 560 }}>
                   <thead><tr><th className="l" style={{ width: "38%" }}>Дохід</th><th className="l" style={{ width: "18%" }}>Дата</th><th style={{ width: "18%" }}>Очікувано, ₴</th><th style={{ width: "18%" }}>Отримано, ₴</th><th style={{ width: "8%" }}><span className="sr">Дії</span></th></tr></thead>
                   <tbody>
                     {t.incomes.map((i) => (
                       <tr key={i.id}>
-                        <th scope="row"><span className="name"><span className="inc-ico"><Ui k="up" size={18} /></span>
+                        <th scope="row" className="c-name"><span className="name"><span className="inc-ico"><Ui k="up" size={18} /></span>
                           <span>{i.name}<small>{i.kind === "period" ? `підставляється в новий період` : "додатковий дохід"}</small></span></span></th>
-                        <td className="l">{shortDay(i.date)}</td>
-                        <td><MoneyCell label={`Очікувано: ${i.name}`} value={i.expected} nullable placeholder="—"
+                        <td className="l c-date">{shortDay(i.date)}</td>
+                        <td className="c-exp"><MoneyCell label={`Очікувано: ${i.name}`} value={i.expected} nullable placeholder="—"
                           onSave={(v) => { updateIncome(i.id, { expected: v }).catch(() => {}); }} /></td>
-                        <td><MoneyCell label={`Отримано: ${i.name}`} value={i.received} nullable placeholder="—"
+                        <td className="c-got"><MoneyCell label={`Отримано: ${i.name}`} value={i.received} nullable placeholder="—"
                           onSave={(v) => { updateIncome(i.id, { received: v }).catch(() => {}); }} /></td>
-                        <td className="c"><Menu label={`Дії: ${i.name}`} items={[
+                        <td className="c c-more"><Menu label={`Дії: ${i.name}`} items={[
                           { label: "Змінити", icon: "pen", run: () => setDialog({ kind: "income", income: i }) },
                           "sep",
                           { label: "Видалити", icon: "trash", danger: true, run: () => { deleteIncome(i.id).catch(() => {}); } },
@@ -197,8 +197,8 @@ export default function PlanPage() {
             <p className="lb" style={{ margin: "10px 0 4px" }}>Кожен запис потрапляє в «Операції».</p>
           </div>
         </details>
-        <button type="button" className="btn" style={{ position: "absolute", top: 12, right: 20, height: 40 }} onClick={() => setDialog({ kind: "income" })}>
-          <Ui k="plus" />Додати дохід
+        <button type="button" className="btn inc-add" aria-label="Додати дохід" onClick={() => setDialog({ kind: "income" })}>
+          <Ui k="plus" /><span className="inc-add-t">Додати дохід</span>
         </button>
       </section>
 
