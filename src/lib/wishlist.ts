@@ -84,6 +84,19 @@ export function newShareToken() {
 
 export const shareUrl = (token: string, origin: string) => `${origin.replace(/\/+$/, "")}/w/${token}`;
 
+/**
+ * Адреса сайту для посилань гостям. Тестові версії Vercel (preview) закриті входом у Vercel,
+ * тож посилання завжди веде на основний сайт: NEXT_PUBLIC_SITE_URL, інакше основний домен проєкту у Vercel,
+ * інакше поточна адреса.
+ */
+export function publicOrigin(current: string): string {
+  const site = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (site) return site;
+  const prod = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (prod) return prod.startsWith("http") ? prod : `https://${prod}`;
+  return current;
+}
+
 /** Приводить адресу товару до повного вигляду; повертає "" для неправильної. */
 export function normalizeUrl(s: string): string {
   const t = s.trim();
