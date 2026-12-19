@@ -41,7 +41,7 @@ async def main(width=1440, mobile=False):
         await pg.wait_for_url("**/plan")
         ok("корінь відкриває «План»", pg.url.endswith("/plan"))
         nav = await pg.locator(".nav a").all_inner_texts()
-        ok("порядок меню", nav == ["План", "Огляд", "Категорії", "Операції"], str(nav))
+        ok("порядок меню", nav == ["План", "Огляд", "Категорії", "Операції", "Цілі"], str(nav))
         ok("назва великими літерами", "МІЙ БЮДЖЕТ" in await pg.locator(".brand").inner_text())
 
         # ——— Стартовий набір ———
