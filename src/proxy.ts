@@ -53,7 +53,7 @@ async function guard(request: NextRequest) {
   }
   if (signedIn && isLogin) {
     const url = request.nextUrl.clone();
-    url.pathname = "/plan";
+    url.pathname = "/finance/plan";
     return NextResponse.redirect(url);
   }
   return response;

@@ -18,7 +18,7 @@ export default function Login() {
     const { error } = await createClient().auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
     if (error) return setError("Неправильна пошта або пароль");
-    router.replace("/plan");
+    router.replace("/finance/plan");
     router.refresh();
   }
 
