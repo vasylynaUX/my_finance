@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BudgetProvider, useBudget } from "@/components/budget";
-import { BrandLogo } from "@/components/ui/icons";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { DEMO } from "@/lib/store";
 
 const NAV = [
@@ -21,7 +21,7 @@ function Frame({ children }: { children: React.ReactNode }) {
     <>
       <header className="top">
         <div className="top-in">
-          <Link href="/plan" className="brand"><BrandLogo />МІЙ БЮДЖЕТ</Link>
+          <Link href="/plan" className="brand"><BrandLogo />ПРОСТІР</Link>
           <nav className="nav" aria-label="Головне меню">
             {NAV.map((n) => (
               <Link key={n.href} href={n.href} aria-current={path === n.href ? "page" : undefined}>{n.label}</Link>
