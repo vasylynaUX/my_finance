@@ -41,7 +41,7 @@ async def main(width=1440, mobile=False):
         await pg.wait_for_url("**/plan")
         ok("корінь відкриває «План»", pg.url.endswith("/plan"))
         nav = await pg.locator(".nav a").all_inner_texts()
-        ok("порядок меню", nav == ["План", "Огляд", "Категорії", "Операції", "Цілі"], str(nav))
+        ok("порядок меню", nav == ["План", "Огляд", "Категорії", "Операції", "Цілі", "Вішліст"], str(nav))
         brand = await pg.locator(".brand").inner_text()
         ok("назва великими літерами", brand.strip() == brand.strip().upper() and brand.strip(), brand)
 
