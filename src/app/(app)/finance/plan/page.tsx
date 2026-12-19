@@ -12,7 +12,7 @@ import { useDnd } from "@/components/ui/dnd";
 import { CatIcon, Ui, iconFor } from "@/components/ui/icons";
 import { Chip, Menu, MoneyCell } from "@/components/ui/kit";
 import { money } from "@/lib/format";
-import { debtStatus, periodInfo, periodTotals, plural, type Row } from "@/lib/logic";
+import { debtStatus, incomesToCarry, periodInfo, periodTotals, plural, type Row } from "@/lib/logic";
 import { daysLeft, parseIso, periodLabel, periodOf, samePeriodLastMonth } from "@/lib/period";
 import type { Category, Group, Income } from "@/lib/types";
 
@@ -71,7 +71,7 @@ export default function PlanPage() {
   const info = periodInfo(b, period);
   if (!info.started) {
     const src = samePeriodLastMonth(period);
-    const srcInc = b.incomes.filter((i) => i.period === src && i.kind === "period");
+    const srcInc = incomesToCarry(b, period).map((x) => x.income);
     return (
       <main className="wrap">
         <PeriodBar />
@@ -79,7 +79,7 @@ export default function PlanPage() {
           <h2 id="empty-title" style={{ fontSize: 20 }}>Період ще не заповнений</h2>
           <p className="lb" style={{ margin: 0, fontSize: 15, lineHeight: 1.6, maxWidth: 680 }}>
             Тут поки порожньо. Перенесіть план з іншого періоду або почніть з нуля: з&apos;являться витрати, які додаються в кожен новий період,
-            платежі за боргами{srcInc.length ? ` і ${srcInc.map((i) => i.name.toLowerCase()).join(", ")} з ${periodLabel(src)} (очікувано ${money(srcInc.reduce((x, i) => x + (i.received ?? i.expected ?? 0), 0))})` : ""}.
+            платежі за боргами{srcInc.length ? ` і ${srcInc.map((i) => i.name.toLowerCase()).join(", ")}, як місяць тому (очікувано ${money(srcInc.reduce((x, i) => x + (i.received ?? i.expected ?? 0), 0))})` : ""}.
           </p>
           {t.rows.length ? <p className="lb" style={{ margin: 0 }}>Сюди вже перенесено: {t.rows.map((r) => r.cat.name).join(", ")}.</p> : null}
           <div className="row">

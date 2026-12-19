@@ -152,13 +152,15 @@ export function MoveDialog({ ids, onClose, onDone }: { ids: string[]; onClose: (
 export function ImportDialog({ onClose }: { onClose: () => void }) {
   const b = useBudget();
   const { period, importPlan, showToast } = b;
+  const same = samePeriodLastMonth(period);
   const options = [
-    { p: samePeriodLastMonth(period), sub: "той самий період минулого місяця" },
+    ...(same !== shiftPeriod(period, -1) ? [{ p: same, sub: "той самий період минулого місяця" }] : []),
     { p: shiftPeriod(period, -1), sub: "попередній період" },
+    { p: shiftPeriod(period, -2), sub: "" },
     { p: shiftPeriod(period, -3), sub: "" },
     { p: shiftPeriod(period, -4), sub: "" },
-  ];
-  const older = Array.from({ length: 20 }, (_, i) => shiftPeriod(period, -(i + 5)));
+  ].filter((o, i, all) => all.findIndex((x) => x.p === o.p) === i).slice(0, 4);
+  const older = Array.from({ length: 24 }, (_, i) => shiftPeriod(period, -(i + 1))).filter((p) => !options.some((o) => o.p === p));
   const [from, setFrom] = useState(options[0].p);
   const [what, setWhat] = useState({ amounts: true, composition: true, incomes: true, paid: false });
   const [replace, setReplace] = useState(false);

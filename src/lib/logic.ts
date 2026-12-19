@@ -1,5 +1,5 @@
 // Розрахунки, спільні для всіх сторінок. Чисті функції: дані на вході, підсумки на виході.
-import { isoDate, parseIso, periodOf, periodRange, shiftPeriod } from "@/lib/period";
+import { addMonths, isoDate, parseIso, periodOf, periodRange, shiftPeriod } from "@/lib/period";
 import { chargesIn } from "@/lib/subscriptions";
 import type { Category, Debt, Group, Income, PeriodInfo, Plan, Subscription } from "@/lib/types";
 
@@ -73,6 +73,20 @@ export function periodTotals(d: Data, p: string) {
   const planned = sum(rows.map((r) => r.plan));
   const spent = sum(rows.map((r) => r.fact));
   return { rows, groups, incomes, received, pending, expected, base, byExpected, planned, spent, free: base - planned };
+}
+
+/** Зарплата, аванс та інші регулярні доходи, що місяць тому надійшли в ті самі дати:
+ *  їх підставляємо в період з датою на місяць пізніше. */
+export function incomesToCarry(d: Pick<Data, "incomes">, p: string) {
+  const { start, end } = periodRange(p);
+  const seen = new Set<string>();
+  return d.incomes
+    .filter((i) => i.kind === "period")
+    .map((i) => ({ income: i, date: addMonths(i.date, 1) }))
+    .filter((x) => x.date >= start && x.date <= end)
+    .sort((a, b) => b.income.date.localeCompare(a.income.date))
+    .filter((x) => { const k = `${x.income.name}|${x.date}`; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // ——— Борги ———

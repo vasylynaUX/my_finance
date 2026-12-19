@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
+import { normalizeKey, type RuleSpan } from "@/lib/period";
 import type { Category, Debt, Group, Income, PeriodInfo, Plan, Subscription } from "@/lib/types";
 
 export const DEMO = process.env.NEXT_PUBLIC_DEMO === "1";
@@ -13,6 +14,8 @@ export type Snapshot = {
   debts: Debt[];
   periods: PeriodInfo[];
   subscriptions: Subscription[];
+  /** Як ділити бюджет на періоди. Порожньо — як від початку: 4–17 і 18–3. */
+  rules: RuleSpan[];
 };
 
 /** Таблиці, з якими працюють загальні операції. */
@@ -35,6 +38,8 @@ export interface Store {
   /** Вставляє або оновлює плани за (період, витрата). */
   upsertPlans(rows: Omit<Plan, "id">[]): Promise<Plan[]>;
   upsertPeriod(row: PeriodInfo): Promise<void>;
+  removePeriods(keys: string[]): Promise<void>;
+  saveRules(rules: RuleSpan[]): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -54,22 +59,22 @@ const nn = (v: unknown) => (v === null || v === undefined || v === "" ? null : N
 const NORM: Record<Table, (x: Record<string, unknown>) => unknown> = {
   groups: (x) => ({ ...x, sort: n(x.sort) }),
   categories: (x) => ({ ...x, icon: String(x.icon ?? ""), auto: x.auto !== false, archived: !!x.archived }),
-  plans: (x) => ({ ...x, amount: n(x.amount), fact: nn(x.fact), paid: !!x.paid }),
-  incomes: (x) => ({ ...x, expected: nn(x.expected), received: nn(x.received) }),
+  plans: (x) => ({ ...x, period: normalizeKey(String(x.period)), amount: n(x.amount), fact: nn(x.fact), paid: !!x.paid }),
+  incomes: (x) => ({ ...x, period: normalizeKey(String(x.period)), expected: nn(x.expected), received: nn(x.received) }),
   debts: (x) => ({ ...x, total: n(x.total), payments: n(x.payments), pay_day: n(x.pay_day), payment: n(x.payment) }),
   subscriptions: (x) => ({ ...x, price: n(x.price) }),
 };
 const norm = <T extends Table>(t: T, rows: unknown[] | null) =>
   (rows ?? []).map((r) => NORM[t](r as Record<string, unknown>) as Rows[T]);
 const normPeriod = (x: Record<string, unknown>): PeriodInfo => ({
-  key: String(x.key),
+  key: normalizeKey(String(x.key)),
   hidden_categories: (x.hidden_categories as string[] | null) ?? [],
   income_carried: !!x.income_carried,
   started: !!x.started,
 });
 
 export const NEEDS_MIGRATION =
-  "базу ще не оновлено. Відкрийте Supabase → SQL Editor і виконайте файли supabase/migrations/20261220000000_connected_pages.sql і 20261221000000_period_started.sql";
+  "базу ще не оновлено. Відкрийте Supabase → SQL Editor і виконайте файли supabase/migrations/20261220000000_connected_pages.sql, 20261221000000_period_started.sql і 20261224000000_period_settings.sql";
 
 function supabaseStore(): Store {
   const sb = createClient();
@@ -80,7 +85,7 @@ function supabaseStore(): Store {
 
   return {
     async load() {
-      const [g, c, p, i, d, per, s] = await Promise.all([
+      const [g, c, p, i, d, per, s, us] = await Promise.all([
         sb.from("groups").select(COLS.groups).order("sort"),
         sb.from("categories").select(COLS.categories).order("sort"),
         sb.from("plans").select(COLS.plans),
@@ -88,8 +93,9 @@ function supabaseStore(): Store {
         sb.from("debts").select(COLS.debts),
         sb.from("periods").select("key,hidden_categories,income_carried,started"),
         sb.from("subscriptions").select(COLS.subscriptions).order("sort"),
+        sb.from("user_settings").select("period_rules").maybeSingle(),
       ]);
-      if (g.error || i.error || d.error || c.error?.message.includes("group_id") || per.error?.message.includes("income_carried") || per.error?.message.includes("started")) {
+      if (us.error || g.error || i.error || d.error || c.error?.message.includes("group_id") || per.error?.message.includes("income_carried") || per.error?.message.includes("started")) {
         throw new Error(NEEDS_MIGRATION);
       }
       return {
@@ -100,6 +106,7 @@ function supabaseStore(): Store {
         debts: norm("debts", check(d)),
         periods: (check(per) ?? []).map((x) => normPeriod(x as Record<string, unknown>)),
         subscriptions: norm("subscriptions", check(s)),
+        rules: ((us.data as { period_rules?: RuleSpan[] } | null)?.period_rules) ?? [],
       };
     },
     async insert(table, rows) {
@@ -120,6 +127,12 @@ function supabaseStore(): Store {
     async upsertPeriod(row) {
       check(await sb.from("periods").upsert(row, { onConflict: "user_id,key" }));
     },
+    async removePeriods(keys) {
+      if (keys.length) check(await sb.from("periods").delete().in("key", keys));
+    },
+    async saveRules(rules) {
+      check(await sb.from("user_settings").upsert({ period_rules: rules }, { onConflict: "user_id" }));
+    },
     async signOut() {
       await sb.auth.signOut();
     },
@@ -130,11 +143,17 @@ function supabaseStore(): Store {
 export const DEMO_KEY = "budget-demo-v2";
 
 function demoStore(): Store {
-  const empty = (): Snapshot => ({ groups: [], categories: [], plans: [], incomes: [], debts: [], periods: [], subscriptions: [] });
+  const empty = (): Snapshot => ({ groups: [], categories: [], plans: [], incomes: [], debts: [], periods: [], subscriptions: [], rules: [] });
   const read = (): Snapshot => {
     try {
-      const s = localStorage.getItem(DEMO_KEY);
-      if (s) return { ...empty(), ...JSON.parse(s) } as Snapshot;
+      const raw = localStorage.getItem(DEMO_KEY);
+      if (raw) {
+        const s = { ...empty(), ...JSON.parse(raw) } as Snapshot;
+        s.plans.forEach((p) => { p.period = normalizeKey(p.period); });
+        s.incomes.forEach((i) => { i.period = normalizeKey(i.period); });
+        s.periods.forEach((p) => { p.key = normalizeKey(p.key); });
+        return s;
+      }
     } catch {}
     return empty();
   };
@@ -170,6 +189,12 @@ function demoStore(): Store {
     },
     async upsertPeriod(row) {
       mut((s) => { s.periods = [...s.periods.filter((p) => p.key !== row.key), row]; });
+    },
+    async removePeriods(keys) {
+      mut((s) => { s.periods = s.periods.filter((p) => !keys.includes(p.key)); });
+    },
+    async saveRules(rules) {
+      mut((s) => { s.rules = rules; });
     },
     async signOut() {},
   };
