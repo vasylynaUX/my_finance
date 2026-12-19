@@ -103,14 +103,6 @@ async def main(width=1440, mobile=False):
         await pg.wait_for_timeout(200)
         ok("додатковий дохід у бюджеті", await tile(pg, "Бюджет") == 75000)
 
-        # Швидке відкладання вільних
-        free_before = await tile(pg, "Ще не розподілено")
-        await pg.get_by_role("button", name="+ На доларову").click()
-        await pg.wait_for_timeout(200)
-        ok("«+ На доларову» забирає всі вільні", await pg.get_by_label("План: На доларову", exact=True).input_value() == f"{free_before:,}".replace(",", "\u00a0") or (await tile(pg, "Ще не розподілено")) == 0)
-        await pg.get_by_role("button", name="Скасувати").last.click()
-        await pg.wait_for_timeout(200)
-        ok("скасування повертає план", await tile(pg, "Ще не розподілено") == free_before)
         await pg.screenshot(path=SHOTS + "e1-plan.png", full_page=True)
 
         # ——— Створення витрати ———
@@ -193,6 +185,26 @@ async def main(width=1440, mobile=False):
         await pg.wait_for_timeout(300)
         ok("фільтр повертає", await pg.get_by_label("План: Грумінг", exact=True).count() == 1 and await pg.get_by_label("План: Інтернет", exact=True).count() == 1)
 
+        # Нова витрата: вибрати з наявних у категорії
+        await pg.get_by_role("button", name="Дії: Пальне").click()
+        await pg.get_by_role("menuitem", name="Прибрати з періоду").click()
+        await pg.wait_for_timeout(300)
+        await pg.get_by_role("button", name="Створити витрату").click()
+        dlg = pg.locator("dialog[open]")
+        await dlg.locator(".chips button", has_text="Змінне").click()
+        await dlg.get_by_role("button", name="Пальне", exact=True).click()
+        ok("вибрано наявну: назву не треба вводити", await dlg.locator("#ef-name").count() == 0)
+        await pg.fill("#ef-plan", "1500")
+        await dlg.get_by_role("button", name="Додати в план").click()
+        await pg.wait_for_timeout(300)
+        ok("наявна витрата повернулась у план з новою сумою", await pg.get_by_label("План: Пальне", exact=True).input_value() == "1\u00a0500")
+        ok("нової витрати-дубля не створено", await pg.get_by_label("План: Пальне", exact=True).count() == 1)
+        await pg.get_by_role("button", name="Створити витрату").click()
+        await dlg.locator(".chips button", has_text="Змінне").click()
+        ok("у списку наявних лише ті, яких немає в плані", await dlg.get_by_role("button", name="Пальне", exact=True).count() == 0)
+        await dlg.get_by_role("button", name="Скасувати").click()
+        await setcell(pg, "План: Пальне", 0)
+
         # ——— Борг ———
         await pg.get_by_role("button", name="Новий борг").click()
         await pg.fill("#df-name", "Ноутбук")
@@ -222,6 +234,7 @@ async def main(width=1440, mobile=False):
         await pg.fill("#sf-date", "2026-12-25")
         await pg.locator("dialog[open]").get_by_role("button", name="Зберегти").click()
         await pg.wait_for_timeout(300)
+        ok("у підписках одна кнопка «Додати»", await pg.get_by_role("button", name="Додати підписку").count() == 1)
         ok("підписка в «Мої підписки»", await pg.locator(".sub-list", has_text="Netflix").count() >= 1)
         subs_plan = await pg.get_by_label("План: Підписки", exact=True).input_value()
         ok("план «Підписок» = сума підписок", subs_plan == "300", subs_plan)

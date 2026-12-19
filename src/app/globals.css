@@ -333,3 +333,4 @@ section.drop-into { outline: 2px dashed var(--acc); outline-offset: 2px; }
   .grp .t tfoot tr { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 0 12px; }
   .grp .t tfoot tr > :empty { display: none; }
 }
+.sub-others { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line2); }

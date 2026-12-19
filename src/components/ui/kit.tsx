@@ -101,7 +101,12 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
       setPos(null);
       if (e instanceof KeyboardEvent) btn.current?.focus();
     };
-    const away = () => setPos(null);
+    // Під час прокрутки меню їде разом із кнопкою; зникла кнопка з екрана — меню закривається.
+    const away = () => {
+      const r = btn.current?.getBoundingClientRect();
+      if (!r || r.bottom < 0 || r.top > window.innerHeight) setPos(null);
+      else place();
+    };
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", close);
     window.addEventListener("scroll", away, true);
