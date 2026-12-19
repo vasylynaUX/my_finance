@@ -107,14 +107,14 @@ export function DebtForm({ categoryId, onClose }: { categoryId?: string; onClose
           <div className="row" style={{ justifyContent: "space-between" }}><b style={{ fontSize: 14 }}>Графік платежів</b><span className="lb">кожен платіж стає рядком у «Плані» свого періоду</span></div>
           {st.dates.length ? (
             <>
-              <div className="segbar">{st.dates.slice(0, 60).map((x) => <span key={x} className={st.paidPeriods.has(periodOf(x)) ? "on" : ""} />)}</div>
+              <div className="segbar">{st.dates.slice(0, 60).map((x) => <span key={x} className={st.paidDates.has(x) ? "on" : ""} />)}</div>
               <div className="row lb" style={{ justifyContent: "space-between" }}>
-                <span>Сплачено <b style={{ color: "var(--ink)" }}>{money(st.paid)}</b></span>
+                <span>Сплачено <b style={{ color: "var(--ink)" }}>{money(st.paid)}</b> · {st.done} з {payments} платежів</span>
                 <span>Лишилось <b style={{ color: "var(--ink)" }}>{money(st.remaining)}</b></span>
               </div>
               <ul className="sched" aria-label="Платежі">
                 {st.dates.map((x, i) => {
-                  const done = st.paidPeriods.has(periodOf(x));
+                  const done = st.paidDates.has(x);
                   const next = x === st.next;
                   return (
                     <li key={x}>
@@ -132,7 +132,7 @@ export function DebtForm({ categoryId, onClose }: { categoryId?: string; onClose
             </>
           ) : <p className="lb" style={{ margin: 0 }}>Вкажіть кількість платежів, число місяця й суму платежу.</p>}
         </div>
-        <p className="lb" style={{ margin: 0, lineHeight: 1.5 }}>Сплачено = сума фактів усіх платежів. Залишок = загальна сума мінус сплачено, але не менше нуля.</p>
+        <p className="lb" style={{ margin: 0, lineHeight: 1.5 }}>Платежі з датою до {debt?.created_at ? dayLabel(debt.created_at.slice(0, 10)) : "сьогодні"} вважаються сплаченими. Далі сплачено = факти платежів на «Плані». Залишок = загальна сума мінус сплачено, але не менше нуля.</p>
       </form>
     </Modal>
   );

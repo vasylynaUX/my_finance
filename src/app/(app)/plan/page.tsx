@@ -125,7 +125,7 @@ export default function PlanPage() {
     const st = debtStatus(b, debt, today);
     const k = st.dates.findIndex((x) => periodOf(x) === period);
     return k >= 0
-      ? `платіж ${k + 1} з ${debt.payments} · лишилось ${money(st.remaining)}`
+      ? `платіж ${k + 1} з ${debt.payments} · сплачено ${st.done} · лишилось ${money(st.remaining)}`
       : `борг ${money(debt.total)} · лишилось ${money(st.remaining)}${st.next ? ` · наступний ${shortDay(st.next)}` : ""}`;
   };
 

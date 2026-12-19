@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useBudget } from "@/components/budget";
 import { PeriodBar } from "@/components/period-bar";
+import { dayLabel } from "@/components/plan/debt-form";
 import { CatIcon, Ui, iconFor } from "@/components/ui/icons";
 import { Chip } from "@/components/ui/kit";
 import { money, num } from "@/lib/format";
@@ -143,8 +144,9 @@ export default function OverviewPage() {
                 <ul className="sub-list">
                   {debtRows.map(({ d, c, st }) => (
                     <li key={d.id} style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
-                      <div className="row"><b className="spacer" style={{ fontWeight: 500 }}>{c!.name}</b>
-                        <span className="lb">погашено <b className="ok-t num">{money(st.paid)}</b> з {money(d.total)}</span></div>
+                      <div className="row"><span className="spacer" style={{ display: "flex", flexDirection: "column", gap: 2 }}><b style={{ fontWeight: 500 }}>{c!.name}</b>
+                          <span className="lb">{st.remaining > 0 ? `лишилось ${money(st.remaining)}${st.next ? ` · наступний платіж ${dayLabel(st.next)}` : ""}` : "погашено повністю"}</span></span>
+                        <span className="lb">{st.done} з {d.payments} платежів · погашено <b className="ok-t num">{money(st.paid)}</b> з {money(d.total)}</span></div>
                       <div className="track" style={{ height: 6 }}><div style={{ width: `${pct(st.paid, d.total)}%`, background: debtGroup?.color }} /></div>
                     </li>
                   ))}

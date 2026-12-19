@@ -194,10 +194,12 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
 
     /** Оновлює рядки плану за графіком боргу: план = сума платежу; факт і «оплачено» лишаються. */
     const syncDebtPlans = async (debt: Debt, old?: Debt) => {
-      const want = scheduleByPeriod(debt);
+      // Платежі, що були до сьогодні, вважаються сплаченими раніше: у плани минулих періодів їх не додаємо.
+      const now = periodOf(todayIso());
+      const want = new Map([...scheduleByPeriod(debt)].filter(([p]) => p >= now));
       await upsertPlans([...want].map(([p, amount]) => ({ period: p, category_id: debt.category_id, amount })));
       if (old) {
-        const stale = D().plans.filter((p) => p.category_id === debt.category_id && !want.has(p.period) && p.fact == null && !p.paid);
+        const stale = D().plans.filter((p) => p.category_id === debt.category_id && p.period >= now && !want.has(p.period) && p.fact == null && !p.paid);
         await deletePlans(stale);
       }
     };

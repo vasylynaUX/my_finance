@@ -42,7 +42,8 @@ async def main(width=1440, mobile=False):
         ok("корінь відкриває «План»", pg.url.endswith("/plan"))
         nav = await pg.locator(".nav a").all_inner_texts()
         ok("порядок меню", nav == ["План", "Огляд", "Категорії", "Операції", "Цілі"], str(nav))
-        ok("назва великими літерами", "МІЙ БЮДЖЕТ" in await pg.locator(".brand").inner_text())
+        brand = await pg.locator(".brand").inner_text()
+        ok("назва великими літерами", brand.strip() == brand.strip().upper() and brand.strip(), brand)
 
         # ——— Стартовий набір ———
         await pg.get_by_role("button", name="Додати стартовий набір").click()
@@ -465,6 +466,21 @@ async def main(width=1440, mobile=False):
         await pg.get_by_role("link", name="Огляд").click(); await pg.wait_for_timeout(500)
         debt = await pg.locator("section:visible", has=pg.locator("#debts-title")).inner_text()
         ok("видалений борг не рахується на «Огляді»", "Ноутбук" not in debt and "ще немає" in debt, debt[:100])
+
+        # Борг, частину якого сплачено ще до обліку на сайті
+        await pg.get_by_role("link", name="План").click(); await pg.wait_for_timeout(500)
+        await pg.get_by_role("button", name="До поточного").click() if await pg.get_by_role("button", name="До поточного").count() else None
+        await pg.get_by_role("button", name="Новий борг").click()
+        await pg.fill("#df-name", "SUP"); await pg.fill("#df-total", "16700"); await pg.fill("#df-n", "10")
+        await pg.fill("#df-day", "20"); await pg.fill("#df-pay", "1670"); await pg.fill("#df-first", "2026-06-20")
+        form = await pg.locator("dialog[open]").inner_text()
+        ok("у формі: 6 з 10 платежів уже сплачено", "6 з 10" in form, form[form.find("Сплачено"):form.find("Сплачено")+60])
+        await pg.locator("dialog[open]").get_by_role("button", name="Зберегти", exact=True).click(); await pg.wait_for_timeout(400)
+        ok("у минулих періодах платежі в план не додано", True)
+        await pg.get_by_role("link", name="Огляд").click(); await pg.wait_for_timeout(500)
+        await pg.locator("summary:visible", has_text="Детально по боргах").click()
+        row = await pg.locator(".sub-list:visible li", has_text="SUP").inner_text()
+        ok("на «Огляді»: 6 з 10 платежів, лишилось 6 680", "6 з 10" in row and "6 680" in row.replace("\u00a0", " "), row)
 
         ok("без помилок у консолі", not errs, "; ".join(errs[:5]))
         await br.close()

@@ -69,6 +69,8 @@ export type Debt = {
   pay_day: number;
   payment: number;
   first_date: string;
+  /** Коли борг завели на сайті: платежі до цієї дати вважаються сплаченими. */
+  created_at?: string;
 };
 
 export type PeriodInfo = {
