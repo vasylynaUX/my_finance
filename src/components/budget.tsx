@@ -1,9 +1,9 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createStore, type NewRow, type Rows, type Snapshot, type Table } from "@/lib/store";
-import { periodInfo, planOf, scheduleByPeriod, sortedCats, sortedGroups, visibleIn } from "@/lib/logic";
-import { periodOf, periodRange, samePeriodLastMonth, todayIso } from "@/lib/period";
+import { incomesToCarry, periodInfo, planOf, scheduleByPeriod, sortedCats, sortedGroups, visibleIn } from "@/lib/logic";
+import { cleanRules, periodOf, periodRange, setRules, todayIso, withRule, type PeriodRule } from "@/lib/period";
 import { PERMANENT, STARTER, type Category, type Debt, type Group, type Income, type PeriodInfo, type Plan, type Subscription } from "@/lib/types";
 
 export type MoveMode = "move" | "copy";
@@ -67,6 +67,8 @@ type Ctx = Snapshot & {
   updateIncome: (id: string, patch: Partial<Omit<Income, "id" | "period">>) => Promise<void>;
   deleteIncome: (id: string) => Promise<void>;
   carryIncomes: (period: string) => Promise<void>;
+  /** Змінити, як ділити бюджет на періоди, починаючи з дати from (початку поточного чи наступного періоду). */
+  setPeriodRule: (rule: PeriodRule, from: string) => Promise<void>;
   /** Почати заповнювати період: витрати з «кожного нового періоду», платежі за боргами, зарплата й аванс з минулого місяця. */
   startPeriod: (period: string) => Promise<void>;
   // Борги
@@ -89,7 +91,7 @@ export function useBudget() {
   return c;
 }
 
-const EMPTY: Snapshot = { groups: [], categories: [], plans: [], incomes: [], debts: [], periods: [], subscriptions: [] };
+const EMPTY: Snapshot = { groups: [], categories: [], plans: [], incomes: [], debts: [], periods: [], subscriptions: [], rules: [] };
 const withoutId = <T extends { id: string }>(x: T): Omit<T, "id"> => { const { id: _i, ...r } = x; void _i; return r; };
 
 export function BudgetProvider({ children }: { children: React.ReactNode }) {
@@ -128,9 +130,20 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
       }
       dataRef.current = s;
       setData(s);
+      setPeriodState(periodOf(todayIso(), cleanRules(s.rules)));
       setReady(true);
     })().catch((e: Error) => { setError(e.message); setReady(true); });
   }, [store]);
+
+  // Правила періодів читають усі розрахунки дат. Ставимо їх лише після того, як React застосував нові дані,
+  // і одразу перемальовуємо: так сторінки, що ще гідратуються, бачать ті самі правила, що й сервер.
+  const [rulesVer, setRulesVer] = useState(0);
+  useLayoutEffect(() => {
+    setRules(data.rules);
+    // Навмисно: друга відмальовка з новими правилами після гідратації.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRulesVer((v) => v + 1);
+  }, [data.rules]);
 
   const showToast = useCallback((msg: string, action?: { label: string; run: () => void }) => {
     setToast({ msg, action: action ?? null, id: Date.now() });
@@ -204,7 +217,7 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    /** Зарплата й аванс з того самого періоду минулого місяця: очікувана сума = отримана тоді. */
+    /** Зарплата й аванс, що надійшли місяць тому: очікувана сума = отримана тоді, дата — на місяць пізніше. */
     const carry = async (p: string) => {
         const d = D();
         const info = periodInfo(d, p);
@@ -213,12 +226,11 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
           await savePeriod({ ...info, income_carried: true });
           return;
         }
-        const prev = d.incomes.filter((i) => i.period === samePeriodLastMonth(p) && i.kind === "period");
+        const prev = incomesToCarry(d, p);
         if (!prev.length) return;
         await savePeriod({ ...info, income_carried: true });
-        const start = periodRange(p).start;
-        await ins("incomes", prev.map((i) => ({
-          period: p, name: i.name, date: start, expected: i.received ?? i.expected, received: null, kind: "period" as const, sort: i.sort,
+        await ins("incomes", prev.map(({ income: i, date }) => ({
+          period: p, name: i.name, date, expected: i.received ?? i.expected, received: null, kind: "period" as const, sort: i.sort,
         })));
       };
 
@@ -417,6 +429,64 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
       },
       carryIncomes: carry,
 
+      async setPeriodRule(rule, from) {
+        const rules = withRule(D().rules, rule, from);
+        await store.saveRules(rules).catch(fail);
+        setRules(rules);
+        apply((d) => ({ ...d, rules }));
+        // Дані з from і далі розкладаємо по нових періодах. Минулі періоди не змінюються.
+        const d = D();
+        const plans = d.plans.filter((x) => x.period >= from);
+        const groups = new Map<string, Plan[]>();
+        for (const x of plans) {
+          const k = `${periodOf(x.period)}|${x.category_id}`;
+          groups.set(k, [...(groups.get(k) ?? []), x]);
+        }
+        const merged: Omit<Plan, "id">[] = [];
+        const stale: Plan[] = [];
+        for (const [k, xs] of groups) {
+          const to = k.split("|")[0];
+          if (xs.length === 1 && xs[0].period === to) continue;
+          const facts = xs.filter((x) => x.fact != null);
+          merged.push({
+            period: to, category_id: xs[0].category_id,
+            amount: xs.reduce((s, x) => s + x.amount, 0),
+            fact: facts.length ? facts.reduce((s, x) => s + (x.fact ?? 0), 0) : null,
+            paid: xs.every((x) => x.paid),
+          });
+          stale.push(...xs.filter((x) => x.period !== to));
+        }
+        await deletePlans(stale);
+        await upsertPlans(merged);
+
+        const infos = d.periods.filter((x) => x.key >= from);
+        const byKey = new Map<string, PeriodInfo[]>();
+        for (const x of infos) byKey.set(periodOf(x.key), [...(byKey.get(periodOf(x.key)) ?? []), x]);
+        const oldKeys = infos.filter((x) => periodOf(x.key) !== x.key).map((x) => x.key);
+        if (oldKeys.length) {
+          apply((dd) => ({ ...dd, periods: dd.periods.filter((x) => !oldKeys.includes(x.key)) }));
+          await store.removePeriods(oldKeys).catch(fail);
+        }
+        for (const [key, xs] of byKey) {
+          if (xs.length === 1 && xs[0].key === key) continue;
+          await savePeriod({
+            key,
+            started: xs.some((x) => x.started),
+            income_carried: xs.some((x) => x.income_carried),
+            // Прихованим лишається лише те, що було приховане в усіх об'єднаних періодах.
+            hidden_categories: xs.slice(1).reduce((acc, x) => acc.filter((h) => x.hidden_categories.includes(h)), xs[0].hidden_categories),
+          });
+        }
+
+        for (const i of D().incomes.filter((x) => x.date >= from)) {
+          const p = periodOf(i.date);
+          if (p !== i.period) await upd("incomes", i.id, { period: p });
+        }
+        // Платежі за боргами — за новим поділом.
+        for (const debt of D().debts) await syncDebtPlans(debt, debt);
+        setPeriodState((p) => periodOf(p));
+      },
+
       // ——— Борги ———
       async saveDebt(categoryId, input) {
         const g = D().groups.find((x) => x.tag === "debt");
@@ -465,7 +535,8 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
         window.location.assign(new URL("/login", window.location.origin).href);
       },
     };
-  }, [data, ready, error, period, store, toast, showToast, apply]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, ready, error, period, store, toast, showToast, apply, rulesVer]);
 
   return <BudgetCtx.Provider value={value}>{children}</BudgetCtx.Provider>;
 }
