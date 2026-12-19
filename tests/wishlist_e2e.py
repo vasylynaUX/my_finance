@@ -67,9 +67,9 @@ async def main():
             page.on("console", lambda m: errs.append("console:" + m.text) if m.type == "error" and "favicon" not in m.text and "fonts" not in m.text and "ERR_TUNNEL" not in m.text else None)
         watch(pg)
 
-        await pg.goto(BASE + "/plan")
+        await pg.goto(BASE + "/finance/plan")
         await pg.evaluate("localStorage.clear(); sessionStorage.clear()")
-        await pg.goto(BASE + "/plan")
+        await pg.goto(BASE + "/finance/plan")
         await pg.get_by_role("link", name="Вішліст").click()
         await pg.wait_for_url("**/wishlist")
         await pg.wait_for_selector("h1:has-text('Вішліст')")

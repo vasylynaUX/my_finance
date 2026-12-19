@@ -37,9 +37,9 @@ async def main():
         pg.on("console", lambda m: errs.append("console:" + m.text) if m.type == "error" and "favicon" not in m.text and "fonts" not in m.text and "ERR_TUNNEL" not in m.text else None)
 
         # Чистий старт + стартовий набір бюджету (потрібна група «Накопичення»).
-        await pg.goto(BASE + "/plan")
+        await pg.goto(BASE + "/finance/plan")
         await pg.evaluate("localStorage.clear(); sessionStorage.clear()")
-        await pg.goto(BASE + "/plan")
+        await pg.goto(BASE + "/finance/plan")
         await pg.get_by_role("button", name="Додати стартовий набір").click()
         await pg.wait_for_timeout(500)
 
@@ -256,6 +256,7 @@ async def main():
         await pg.get_by_role("button", name="Попередній рік").click()
 
         # Витрата для цілі з'явилась на «Категоріях»
+        await pg.get_by_role("link", name="Мої фінанси").click(); await pg.wait_for_timeout(400)
         await pg.get_by_role("link", name="Категорії").click()
         await pg.wait_for_timeout(600)
         ok("витрата цілі є на «Категоріях»", await pg.get_by_text("Навчитися серфінгу").count() >= 1)

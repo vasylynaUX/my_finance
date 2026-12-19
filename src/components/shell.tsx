@@ -6,13 +6,11 @@ import { BudgetProvider, useBudget } from "@/components/budget";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { DEMO } from "@/lib/store";
 
+// Три розділи «Простору». «Мої фінанси» має власні вкладки (див. finance-tabs).
 const NAV = [
-  { href: "/plan", label: "План" },
-  { href: "/overview", label: "Огляд" },
-  { href: "/categories", label: "Категорії" },
-  { href: "/operations", label: "Операції" },
-  { href: "/goals", label: "Цілі" },
-  { href: "/wishlist", label: "Вішліст" },
+  { href: "/finance/plan", section: "/finance", label: "Мої фінанси" },
+  { href: "/goals", section: "/goals", label: "Цілі" },
+  { href: "/wishlist", section: "/wishlist", label: "Вішліст" },
 ];
 
 function Frame({ children }: { children: React.ReactNode }) {
@@ -22,10 +20,10 @@ function Frame({ children }: { children: React.ReactNode }) {
     <>
       <header className="top">
         <div className="top-in">
-          <Link href="/plan" className="brand"><BrandLogo />ПРОСТІР</Link>
+          <Link href="/finance/plan" className="brand"><BrandLogo />ПРОСТІР</Link>
           <nav className="nav" aria-label="Головне меню">
             {NAV.map((n) => (
-              <Link key={n.href} href={n.href} aria-current={path === n.href ? "page" : undefined}>{n.label}</Link>
+              <Link key={n.href} href={n.href} aria-current={path === n.section || path.startsWith(n.section + "/") ? "page" : undefined}>{n.label}</Link>
             ))}
           </nav>
           <div className="top-end">
