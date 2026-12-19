@@ -6,7 +6,7 @@ import { Modal } from "@/components/ui/kit";
 import { Switch } from "@/components/wishlist/ui";
 import { useWishes } from "@/components/wishlist/provider";
 import { plural } from "@/lib/logic";
-import { shareUrl, type WishGroup } from "@/lib/wishlist";
+import { publicOrigin, shareUrl, type WishGroup } from "@/lib/wishlist";
 
 /** Нова група або перейменування. */
 export function GroupForm({ group, onClose }: { group: WishGroup | null; onClose: () => void }) {
@@ -69,7 +69,7 @@ export function ShareDialog({ groupId, onClose }: { groupId: string; onClose: ()
   const [copied, setCopied] = useState(false);
   const [askNew, setAskNew] = useState(false);
   if (!group) return null;
-  const url = shareUrl(group.share_token, typeof window === "undefined" ? "" : window.location.origin);
+  const url = shareUrl(group.share_token, publicOrigin(typeof window === "undefined" ? "" : window.location.origin));
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); }
     catch { (document.getElementById("wl-share-url") as HTMLInputElement | null)?.select(); }
