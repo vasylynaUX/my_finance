@@ -56,6 +56,8 @@ type Ctx = Snapshot & {
   setPaid: (period: string, ids: string[], paid: boolean) => Promise<void>;
   setVisible: (period: string, visible: string[]) => Promise<void>;
   removeFromPeriod: (period: string, ids: string[]) => Promise<void>;
+  /** Ховає порожні категорії на «Плані» цього періоду або показує їх знову. */
+  hideGroups: (period: string, groupIds: string[], hide: boolean) => Promise<void>;
   movePlans: (ids: string[], from: string, to: string, mode: MoveMode) => Promise<void>;
   importPlan: (o: ImportOptions) => Promise<void>;
   // Доходи
@@ -63,6 +65,8 @@ type Ctx = Snapshot & {
   updateIncome: (id: string, patch: Partial<Omit<Income, "id" | "period">>) => Promise<void>;
   deleteIncome: (id: string) => Promise<void>;
   carryIncomes: (period: string) => Promise<void>;
+  /** Почати заповнювати період: витрати з «кожного нового періоду», платежі за боргами, зарплата й аванс з минулого місяця. */
+  startPeriod: (period: string) => Promise<void>;
   // Борги
   saveDebt: (categoryId: string | null, input: DebtInput) => Promise<void>;
   deleteDebt: (categoryId: string) => Promise<void>;
@@ -196,6 +200,24 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
+    /** Зарплата й аванс з того самого періоду минулого місяця: очікувана сума = отримана тоді. */
+    const carry = async (p: string) => {
+        const d = D();
+        const info = periodInfo(d, p);
+        if (info.income_carried) return;
+        if (d.incomes.some((i) => i.period === p && i.kind === "period")) {
+          await savePeriod({ ...info, income_carried: true });
+          return;
+        }
+        const prev = d.incomes.filter((i) => i.period === samePeriodLastMonth(p) && i.kind === "period");
+        if (!prev.length) return;
+        await savePeriod({ ...info, income_carried: true });
+        const start = periodRange(p).start;
+        await ins("incomes", prev.map((i) => ({
+          period: p, name: i.name, date: start, expected: i.received ?? i.expected, received: null, kind: "period" as const, sort: i.sort,
+        })));
+      };
+
     return {
       ...data, ready, error, period, today: todayIso(), toast, showToast,
       setPeriod: setPeriodState, groupsSorted, catsOf, groupOf, debtGroup,
@@ -272,7 +294,8 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
         const vis = new Set(visible);
         const info = periodInfo(d, p);
         const hidden = all.filter((c) => !vis.has(c.id)).map((c) => c.id);
-        await savePeriod({ ...info, hidden_categories: hidden });
+        const groupIds = new Set(d.groups.map((g) => g.id));
+        await savePeriod({ ...info, started: true, hidden_categories: [...hidden, ...info.hidden_categories.filter((h) => groupIds.has(h))] });
         // Витрата без «кожного нового періоду» з'являється в періоді через рядок плану.
         await upsertPlans(all.filter((c) => vis.has(c.id) && !c.auto && !planOf(D(), p, c.id)).map((c) => ({ period: p, category_id: c.id })));
         await deletePlans(D().plans.filter((x) => x.period === p && !vis.has(x.category_id) && !x.fact && !x.amount && !x.paid));
@@ -295,6 +318,18 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
         });
       },
 
+      async hideGroups(p, groupIds, hide) {
+        const info = periodInfo(D(), p);
+        const rest = info.hidden_categories.filter((h) => !groupIds.includes(h));
+        await savePeriod({ ...info, hidden_categories: hide ? [...rest, ...groupIds] : rest });
+        if (hide) {
+          const names = D().groups.filter((g) => groupIds.includes(g.id)).map((g) => `«${g.name}»`).join(", ");
+          showToast(`Приховано в цьому періоді: ${names}`, {
+            label: "Повернути", run: () => { savePeriod({ ...periodInfo(D(), p), hidden_categories: rest.concat(info.hidden_categories.filter((h) => groupIds.includes(h))) }).catch(() => {}); },
+          });
+        }
+      },
+
       async movePlans(ids, from, to, mode) {
         if (from === to) return;
         const src = D().plans.filter((x) => x.period === from && ids.includes(x.category_id));
@@ -315,11 +350,13 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
 
       async importPlan(o) {
         const d = D();
+        await savePeriod({ ...periodInfo(d, o.to), started: true });
         const cats = d.categories.filter((c) => !c.archived);
         const srcVisible = cats.filter((c) => visibleIn(d, c, o.from));
         if (o.composition) {
           const vis = new Set(srcVisible.map((c) => c.id));
-          await savePeriod({ ...periodInfo(d, o.to), hidden_categories: cats.filter((c) => !vis.has(c.id)).map((c) => c.id) });
+          const groupIds = new Set(d.groups.map((g) => g.id));
+          await savePeriod({ ...periodInfo(d, o.to), started: true, hidden_categories: [...cats.filter((c) => !vis.has(c.id)).map((c) => c.id), ...periodInfo(d, o.from).hidden_categories.filter((h) => groupIds.has(h))] });
           await upsertPlans(srcVisible.filter((c) => !c.auto && !planOf(D(), o.to, c.id)).map((c) => ({ period: o.to, category_id: c.id })));
         }
         const rows: (Omit<Plan, "id" | "fact" | "paid" | "amount"> & PlanPatch)[] = [];
@@ -362,22 +399,11 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
           label: "Повернути", run: () => { ins("incomes", [withoutId(i)]).catch(() => {}); },
         });
       },
-      async carryIncomes(p) {
-        const d = D();
-        const info = periodInfo(d, p);
-        if (info.income_carried) return;
-        if (d.incomes.some((i) => i.period === p && i.kind === "period")) {
-          await savePeriod({ ...info, income_carried: true });
-          return;
-        }
-        const prev = d.incomes.filter((i) => i.period === samePeriodLastMonth(p) && i.kind === "period");
-        if (!prev.length) return;
-        await savePeriod({ ...info, income_carried: true });
-        const start = periodRange(p).start;
-        await ins("incomes", prev.map((i) => ({
-          period: p, name: i.name, date: start, expected: i.received ?? i.expected, received: null, kind: "period" as const, sort: i.sort,
-        })));
+      async startPeriod(p) {
+        await savePeriod({ ...periodInfo(D(), p), started: true });
+        await carry(p);
       },
+      carryIncomes: carry,
 
       // ——— Борги ———
       async saveDebt(categoryId, input) {

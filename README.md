@@ -15,7 +15,7 @@
 
 ### 1. Supabase
 1. Створіть проєкт на [supabase.com](https://supabase.com).
-2. **SQL Editor → New query**: по черзі вставте вміст файлів із `supabase/migrations/` (спершу `..._init.sql`, потім `..._grants.sql`, потім `..._plan_tools.sql`, потім `..._connected_pages.sql`) і натисніть **Run**. Останній файл можна запускати повторно: наявні дані переносяться в нову структуру один раз.
+2. **SQL Editor → New query**: по черзі вставте вміст файлів із `supabase/migrations/` (спершу `..._init.sql`, потім `..._grants.sql`, потім `..._plan_tools.sql`, потім `..._connected_pages.sql`, потім `..._period_started.sql`) і натисніть **Run**. Останній файл можна запускати повторно: наявні дані переносяться в нову структуру один раз.
 3. **Authentication → Sign In / Providers**: вимкніть **Allow new users to sign up**, щоб ніхто інший не міг зареєструватися.
 4. **Authentication → Users → Add user → Create new user**: вкажіть свою пошту й пароль, увімкніть **Auto Confirm User**.
 5. **Project Settings → API** (або **Data API**): скопіюйте **Project URL** і **anon / publishable key**.

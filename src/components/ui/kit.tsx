@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { num } from "@/lib/format";
 import { parseMoney } from "@/lib/logic";
 import { Ui, type UI } from "./icons";
@@ -71,39 +72,70 @@ export function MoneyCell({ value, onSave, label, placeholder = "0", nullable = 
 
 export type MenuItem = { label: string; icon: keyof typeof UI; run: () => void; danger?: boolean } | "sep";
 
-/** Кнопка «⋯» з випадним меню дій. */
+/** Кнопка «⋯» з випадним меню дій. Меню малюється поверх сторінки, тож його не обрізають таблиці з прокруткою. */
 export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
-  const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const open = pos !== null;
+
+  function place() {
+    const r = btn.current?.getBoundingClientRect();
+    if (!r) return;
+    const w = 250;
+    const h = menu.current?.offsetHeight ?? 44 * items.length;
+    const below = r.bottom + 4 + h <= window.innerHeight - 8;
+    setPos({
+      top: below ? r.bottom + 4 : Math.max(8, r.top - 4 - h),
+      left: Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8),
+    });
+  }
+
   useEffect(() => {
     if (!open) return;
+    // Друге вимірювання — вже з реальною висотою меню.
+    place();
     const close = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key !== "Escape") return;
-      if (e instanceof PointerEvent && wrap.current?.contains(e.target as Node)) return;
-      setOpen(false);
+      if (e instanceof PointerEvent && (menu.current?.contains(e.target as Node) || btn.current?.contains(e.target as Node))) return;
+      setPos(null);
+      if (e instanceof KeyboardEvent) btn.current?.focus();
     };
+    const away = () => setPos(null);
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
+    window.addEventListener("scroll", away, true);
+    window.addEventListener("resize", away);
+    menu.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+      window.removeEventListener("scroll", away, true);
+      window.removeEventListener("resize", away);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
   return (
-    <div className="menu-wrap" ref={wrap}>
-      <button type="button" className="ib" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+    <>
+      <button ref={btn} type="button" className="ib" aria-label={label} aria-haspopup="menu" aria-expanded={open}
+        onClick={() => (open ? setPos(null) : place())}>
         <Ui k="dots" size={18} />
       </button>
-      {open ? (
-        <div className="menu" role="menu" aria-label={label}>
+      {open ? createPortal(
+        <div ref={menu} className="menu" role="menu" aria-label={label} style={{ position: "fixed", top: pos.top, left: pos.left, right: "auto" }}>
           {items.map((it, i) => it === "sep"
             ? <div key={i} className="menu-sep" />
             : (
               <button key={it.label} type="button" role="menuitem" className={it.danger ? "danger" : undefined}
-                onClick={() => { setOpen(false); it.run(); }}>
+                onClick={() => { setPos(null); it.run(); }}>
                 <Ui k={it.icon} />{it.label}
               </button>
             ))}
-        </div>
+        </div>,
+        document.querySelector("dialog[open]") ?? document.body,
       ) : null}
-    </div>
+    </>
   );
 }
 

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useBudget } from "@/components/budget";
 import { money } from "@/lib/format";
-import { parseIso, periodLabel, periodRange, todayIso } from "@/lib/period";
+import { isoDate, parseIso, periodLabel, periodRange, todayIso } from "@/lib/period";
 import { chargesIn, domainOf, faviconUrl, guessSite, shrinkImage } from "@/lib/subscriptions";
 import type { Every, Subscription } from "@/lib/types";
 import { Ui } from "@/components/ui/icons";
@@ -173,7 +173,7 @@ function SubscriptionForm({ sub, onClose }: { sub?: Subscription; onClose: () =>
               style={{ textAlign: "right", fontWeight: 700 }} onChange={(e) => setPrice(e.target.value)} />
           </div>
           <div className="field">
-            <label className="lb" htmlFor="sf-date">Дата списання</label>
+            <label className="lb" htmlFor="sf-date">Перше списання</label>
             <input id="sf-date" className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
           </div>
         </div>
@@ -185,8 +185,23 @@ function SubscriptionForm({ sub, onClose }: { sub?: Subscription; onClose: () =>
             ))}
           </div>
         </fieldset>
-        <p className="lb" style={{ margin: 0, lineHeight: 1.5 }}>Підписка з&apos;явиться в кожному періоді, на який припадає дата списання, і додасться до плану витрати «Підписки».</p>
+        <p className="lb" style={{ margin: 0, lineHeight: 1.5 }} aria-live="polite">{repeatHint(date, every)} Списання з&apos;являються в кожному періоді, на який припадають, і додаються до плану витрати «Підписки».</p>
       </form>
     </Modal>
   );
+}
+
+const MONTHS_G = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
+const WEEKDAYS = ["неділі", "понеділка", "вівторка", "середи", "четверга", "пʼятниці", "суботи"];
+
+/** «Щомісяця 25-го. Наступні: 25 січня, 25 лютого, 25 березня.» */
+function repeatHint(date: string, every: Every): string {
+  if (!date) return "";
+  const d = parseIso(date);
+  const far = isoDate(new Date(d.getFullYear() + 3, d.getMonth(), d.getDate()));
+  const next = chargesIn({ start_date: date, every }, date, far).slice(1, 4)
+    .map((x) => { const t = parseIso(x); return `${t.getDate()} ${MONTHS_G[t.getMonth()]}${t.getFullYear() !== d.getFullYear() ? ` ${t.getFullYear()}` : ""}`; });
+  const how = every === "month" ? `Щомісяця ${d.getDate()}-го числа${d.getDate() > 28 ? " (у коротших місяцях — в останній день)" : ""}.`
+    : every === "week" ? `Щотижня до ${WEEKDAYS[d.getDay()]}.` : `Щороку ${d.getDate()} ${MONTHS_G[d.getMonth()]}.`;
+  return `${how} Наступні: ${next.join(", ")}.`;
 }

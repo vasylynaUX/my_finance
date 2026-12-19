@@ -16,7 +16,7 @@ export type Data = {
 export const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
 
 export const periodInfo = (d: Pick<Data, "periods">, p: string): PeriodInfo =>
-  d.periods.find((x) => x.key === p) ?? { key: p, hidden_categories: [], income_carried: false };
+  d.periods.find((x) => x.key === p) ?? { key: p, hidden_categories: [], income_carried: false, started: false };
 
 export const planOf = (d: Pick<Data, "plans">, p: string, catId: string) =>
   d.plans.find((x) => x.period === p && x.category_id === catId);
@@ -24,7 +24,11 @@ export const planOf = (d: Pick<Data, "plans">, p: string, catId: string) =>
 /** Чи є витрата в плані періоду. */
 export function visibleIn(d: Data, cat: Category, p: string): boolean {
   if (cat.archived) return false;
-  if (periodInfo(d, p).hidden_categories.includes(cat.id)) return false;
+  const info = periodInfo(d, p);
+  if (info.hidden_categories.includes(cat.id)) return false;
+  // Незаповнений період порожній: у ньому лише те, що туди перенесли чи додали вручну.
+  // Платежі за боргами з'являються, щойно період почали.
+  if (!info.started) return !!planOf(d, p, cat.id) && !d.debts.some((x) => x.category_id === cat.id);
   return cat.auto || !!planOf(d, p, cat.id);
 }
 

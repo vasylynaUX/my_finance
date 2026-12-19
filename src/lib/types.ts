@@ -77,6 +77,8 @@ export type PeriodInfo = {
   hidden_categories: string[];
   /** Зарплату й аванс у цей період уже підставляли. */
   income_carried: boolean;
+  /** Період почали заповнювати. Поки ні, на «Плані» він порожній. */
+  started: boolean;
 };
 
 export type Every = "week" | "month" | "year";
