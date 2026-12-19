@@ -70,7 +70,7 @@ export default function OperationsPage() {
               <button type="button" className="btn small" onClick={() => setPeriod(per)} title="Зробити цей період вибраним на «Плані» й «Огляді»">Вибрати період</button>
             </div>
             <div className="scroll-x">
-              <table className="t" style={{ minWidth: 640 }}>
+              <table className="t stack ops-t" style={{ minWidth: 640 }}>
                 <thead><tr>
                   <th className="l" style={{ width: "16%" }}>Дата</th><th className="l" style={{ width: "28%" }}>Дохід</th><th className="l" style={{ width: "16%" }}>Тип</th>
                   <th style={{ width: "15%" }}>Очікувано</th><th style={{ width: "15%" }}>Отримано</th><th style={{ width: "10%", textAlign: "center" }}>Дії</th>
@@ -78,12 +78,12 @@ export default function OperationsPage() {
                 <tbody>
                   {rows.map((i) => (
                     <tr key={i.id}>
-                      <td className="l">{day(i.date)}</td>
-                      <th scope="row">{i.name}</th>
-                      <td className="l"><span className="chip" style={i.kind === "period" ? { color: "#8FD9B6", background: "#16241D" } : { color: "var(--acc-txt)", background: "var(--acc-bg)" }}>{i.kind === "period" ? "дохід періоду" : "додатковий"}</span></td>
-                      <td>{i.expected != null ? money(i.expected) : "—"}</td>
-                      <td className={i.received != null ? "ok-t" : ""}>{i.received != null ? money(i.received) : "—"}</td>
-                      <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                      <td className="l c-date">{day(i.date)}</td>
+                      <th scope="row" className="c-name">{i.name}</th>
+                      <td className="l c-type"><span className="chip" style={i.kind === "period" ? { color: "#8FD9B6", background: "#16241D" } : { color: "var(--acc-txt)", background: "var(--acc-bg)" }}>{i.kind === "period" ? "дохід періоду" : "додатковий"}</span></td>
+                      <td className="c-exp">{i.expected != null ? money(i.expected) : "—"}</td>
+                      <td className={"c-got" + (i.received != null ? " ok-t" : "")}>{i.received != null ? money(i.received) : "—"}</td>
+                      <td className="c-act" style={{ textAlign: "center", whiteSpace: "nowrap" }}>
                         <button type="button" className="ib small" aria-label={`Змінити: ${i.name}, ${day(i.date)}`} onClick={() => setEdit(i)}><Ui k="pen" /></button>
                         <button type="button" className="ib small danger" aria-label={`Видалити: ${i.name}, ${day(i.date)}`} onClick={() => { deleteIncome(i.id).catch(() => {}); }}><Ui k="trash" /></button>
                       </td>

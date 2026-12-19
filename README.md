@@ -51,5 +51,6 @@ npm run dev
 
 ## Тести
 - `NEXT_PUBLIC_DEMO=1 npx next dev -p 3123`, потім `python3 tests/e2e.py`, `python3 tests/goals_e2e.py`, `python3 tests/wishlist_e2e.py` (Playwright і Chrome).
+- `NODE_PATH=$(npm root -g) node tests/responsive_audit.js` — адаптивність усіх сторінок на iPhone, Android, планшетах і десктопі: нічого не виходить за край екрана, поля не збільшують сторінку на iPhone; скріншоти в `/tmp/responsive`.
 - `node --test tests/link_preview.test.ts` — розбір сторінок товарів і захист від запитів у внутрішню мережу.
 - `tests/wishlist_db.sh` — міграція вішліста на тимчасовій базі локального Postgres: права доступу, сюрприз, бронювання.

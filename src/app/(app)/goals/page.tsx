@@ -51,7 +51,7 @@ function Goals() {
         <button type="button" className="round" aria-label="Наступний рік" onClick={() => setYear(year + 1)}><Ui k="right" size={18} /></button>
         </div>
       </div>
-      <div className="seg" role="tablist" aria-label="Вкладки цілей" style={{ alignSelf: "flex-start", flexWrap: "wrap" }}>
+      <div className="seg goal-tabs" role="tablist" aria-label="Вкладки цілей">
         {TABS.map((t) => (
           <button key={t.key} type="button" role="tab" id={`tab-${t.key}`} aria-controls="goals-panel" aria-selected={tab === t.key} onClick={() => pick(t.key)}>{t.label}</button>
         ))}

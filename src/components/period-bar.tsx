@@ -17,15 +17,15 @@ export function PeriodBar({ right }: { right?: React.ReactNode }) {
   else if (period < current) sub = `${periodSource(period)} · минулий період`;
   else sub = `${periodSource(period)} · наступний період`;
   return (
-    <div className="pbar">
+    <div className="pbar pbar-per">
       <button type="button" className="round" aria-label="Попередній період" onClick={() => setPeriod(shiftPeriod(period, -1))}><Ui k="left" size={18} /></button>
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <div className="pbar-t">
         <h1>{periodLabel(period)}</h1>
         <p>{sub}</p>
       </div>
       <button type="button" className="round" aria-label="Наступний період" onClick={() => setPeriod(shiftPeriod(period, 1))}><Ui k="right" size={18} /></button>
-      {period !== current ? <button type="button" className="btn small" onClick={() => setPeriod(current)}>До поточного</button> : null}
-      {right ? <div style={{ marginLeft: "auto" }}>{right}</div> : null}
+      {period !== current ? <button type="button" className="btn small pbar-now" onClick={() => setPeriod(current)}>До поточного</button> : null}
+      {right ? <div className="pbar-end">{right}</div> : null}
     </div>
   );
 }
