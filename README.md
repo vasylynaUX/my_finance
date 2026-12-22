@@ -63,6 +63,7 @@ npm run dev
 ## Тести
 - `NEXT_PUBLIC_DEMO=1 npx next dev -p 3123`, потім `python3 tests/e2e.py`, `python3 tests/goals_e2e.py`, `python3 tests/wishlist_e2e.py` (Playwright і Chrome).
 - `NODE_PATH=$(npm root -g) node tests/responsive_audit.js` — адаптивність усіх сторінок на iPhone, Android, планшетах і десктопі: нічого не виходить за край екрана, поля не збільшують сторінку на iPhone; скріншоти в `/tmp/responsive`.
+- `python3 tests/starter_e2e.py` — стартовий набір нового акаунта: вибір витрат, скасування, борг, ідеї для «Цілей» і «Вішліста».
 - `python3 tests/period_e2e.py` — налаштування періодів: старі ключі, перехід на місяць і тиждень, об'єднання планів.
 - `node --test tests/period.test.ts` — розрахунок періодів для всіх видів поділу.
 - `node --test tests/link_preview.test.ts` — розбір сторінок товарів і захист від запитів у внутрішню мережу.

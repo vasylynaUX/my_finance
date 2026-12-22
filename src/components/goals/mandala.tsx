@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useGoals } from "@/components/goals/provider";
 import { Ui } from "@/components/ui/icons";
-import { AREA_COLORS, areaProgress, CENTER, mandalaGrid } from "@/lib/goals";
+import { AREA_COLORS, AREA_HINTS, areaProgress, CENTER, mandalaGrid } from "@/lib/goals";
 
 const AREAS = [0, 1, 2, 3, 5, 6, 7, 8];
 const tint = (c: string, p: number) => `color-mix(in srgb, ${c} ${p}%, #17181B)`;
@@ -96,7 +96,7 @@ function Focus({ year, block, grid, onOpen }: { year: number; block: number; gri
             <div key={`${block}-${c.cell}`} className={`mf-cell ${kind}${c.done ? " done" : ""}`}
               style={kind === "main" ? { background: "var(--acc-bg)", borderColor: "#4B3F8A" } : kind === "area" ? { background: tint(col, 26), borderColor: tint(col, 50) } : c.done ? { background: tint(color, 16) } : undefined}>
               <CellText key={`${year}-${src.b}-${src.cell}-${c.text}`} value={c.text} label={label}
-                placeholder={kind === "main" ? "Головна ціль" : kind === "area" ? "Напрям" : "Крок"}
+                placeholder={kind === "main" ? "Головна ціль" : kind === "area" ? `Напр. ${AREA_HINTS[AREAS.indexOf(center ? c.cell : block)]}` : "Крок"}
                 onSave={(t) => save(src.b, src.cell, t, c.done)} />
               {kind === "step" && c.text ? (
                 <button type="button" className={`mf-done${c.done ? " on" : ""}`} aria-pressed={c.done} aria-label={`Виконано: ${c.text}`}

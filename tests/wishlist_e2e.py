@@ -25,6 +25,11 @@ async def tile(pg, label):
     return sp(t)
 
 async def new_group(pg, name):
+    if await pg.locator(".wl-start").count():  # перша група: форма просто на сторінці
+        await pg.get_by_label("Назва групи").fill(name)
+        await pg.locator(".wl-start").get_by_role("button", name="Створити групу").click()
+        await pg.wait_for_timeout(250)
+        return
     await pg.get_by_role("button", name="Створити групу").first.click()
     await pg.get_by_label("Назва групи").fill(name)
     await pg.locator(".modal").get_by_role("button", name="Створити").click()
@@ -74,7 +79,7 @@ async def main():
         await pg.wait_for_url("**/wishlist")
         await pg.wait_for_selector("h1:has-text('Вішліст')")
         ok("вкладка «Вішліст» у меню й активна", await pg.locator('.nav a[aria-current="page"]').inner_text() == "Вішліст")
-        ok("порожній стан пропонує створити групу", await pg.get_by_text("Створи першу групу бажань").count() == 1)
+        ok("порожній стан пропонує створити групу", await pg.get_by_text("Для якої нагоди збираєш бажання?").count() == 1)
 
         # ——— Групи ———
         await new_group(pg, "Друзі")

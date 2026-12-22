@@ -31,13 +31,14 @@ async function seed(br) {
   const pg = await ctx.newPage();
   const w = (t) => pg.waitForTimeout(t);
   await pg.goto(BASE + '/finance/plan'); await pg.evaluate('localStorage.clear()'); await pg.goto(BASE + '/finance/plan');
-  await pg.getByRole('button', { name: 'Додати стартовий набір' }).click(); await w(500);
+  await pg.getByRole('button', { name: 'Орендую житло' }).click();
+  await pg.getByRole('button', { name: 'Додати 13 витрат' }).click(); await w(500);
   if (await pg.getByRole('button', { name: 'Почати з нуля' }).count()) { await pg.getByRole('button', { name: 'Почати з нуля' }).click(); await w(300); }
   await pg.getByRole('button', { name: 'Додати дохід' }).click();
   await pg.fill('#if-name', 'Зарплата'); await pg.fill('#if-exp', '73000'); await pg.fill('#if-got', '70000');
   await pg.locator('dialog[open]').getByRole('button', { name: 'Зберегти', exact: true }).click(); await w(300);
   const set = async (l, v) => { const e = pg.getByLabel(l, { exact: true }); await e.click(); await e.fill(String(v)); await e.press('Enter'); await w(120); };
-  await set('План: Оренда', 23000); await set('Факт: Оренда', 23000); await set('План: Інтернет', 500); await set('План: Продукти + побут', 6000); await set('Факт: Продукти + побут', 7200);
+  await set('План: Оренда', 23000); await set('Факт: Оренда', 23000); await set('План: Зв\'язок та інтернет', 500); await set('План: Продукти', 6000); await set('Факт: Продукти', 7200);
   // goals
   await pg.goto(BASE + '/goals'); await pg.waitForSelector('text=Цілі на');
   await pg.getByRole('button', { name: 'Додати слово року' }).click();
@@ -49,7 +50,7 @@ async function seed(br) {
     await pg.locator('.modal').getByRole('button', { name: 'Зберегти' }).click(); await w(300);
   }
   await pg.getByRole('tab', { name: 'Список цілей' }).click(); await w(300);
-  await pg.getByRole('button', { name: 'Створити список' }).click(); await w(300);
+  await pg.getByRole('button', { name: 'Створити порожній список' }).click(); await w(300);
   for (const t of ['Пробігти півмарафон', 'Прочитати 24 книжки', 'Навчитися серфінгу']) {
     await pg.getByLabel('Нова ціль', { exact: true }).fill(t);
     await pg.getByRole('button', { name: 'Додати', exact: true }).click(); await w(200);
@@ -60,6 +61,8 @@ async function seed(br) {
   // wishlist
   await pg.goto(BASE + '/wishlist'); await pg.waitForSelector("h1:has-text('Вішліст')");
   for (const g of ['Друзі', 'Родина']) {
+    // Перша група: форма просто на сторінці, далі — у діалозі.
+    if (await pg.locator('.wl-start').count()) { await pg.getByLabel('Назва групи').fill(g); await pg.getByRole('button', { name: 'Створити групу' }).click(); await w(250); continue; }
     await pg.getByRole('button', { name: 'Створити групу' }).first().click();
     await pg.getByLabel('Назва групи').fill(g); await pg.locator('.modal').getByRole('button', { name: 'Створити' }).click(); await w(250);
   }

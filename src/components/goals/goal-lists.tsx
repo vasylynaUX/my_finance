@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useBudget } from "@/components/budget";
+import { GoalIdeas } from "@/components/goals/goal-ideas";
 import { useGoals } from "@/components/goals/provider";
 import { useDnd } from "@/components/ui/dnd";
 import { Ui } from "@/components/ui/icons";
@@ -20,13 +21,7 @@ export function GoalLists({ year }: { year: number }) {
   const list = lists.find((l) => l.id === picked) ?? lists[0];
 
   if (!lists.length) {
-    return (
-      <div className="card pad" style={{ alignItems: "flex-start" }}>
-        <h2>Списку цілей на {year} ще немає</h2>
-        <p className="lb" style={{ margin: 0 }}>Створи список і запиши, що хочеш зробити цього року. Пріоритет можна змінити будь-коли.</p>
-        <button type="button" className="btn pri" onClick={() => g.addList(year, `Головне у ${year}`).then(setPicked).catch(() => {})}><Ui k="plus" />Створити список</button>
-      </div>
-    );
+    return <GoalIdeas key={year} year={year} onMade={setPicked} />;
   }
 
   return (

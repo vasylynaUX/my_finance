@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Ui } from "@/components/ui/icons";
+import { Svg, Ui } from "@/components/ui/icons";
 import { Menu } from "@/components/ui/kit";
 import { DeleteGroup, GroupForm, ShareDialog } from "@/components/wishlist/group-dialogs";
 import { useWishes } from "@/components/wishlist/provider";
@@ -59,11 +59,7 @@ export function WishBoard() {
       {w.error ? <div className="warn" role="alert">Не вдалося завантажити вішліст: {w.error}</div>
         : !w.ready ? <p className="lb">Завантажую вішліст…</p>
         : !groups.length ? (
-          <div className="card pad" style={{ alignItems: "flex-start" }}>
-            <h2>Створи першу групу бажань</h2>
-            <p className="lb" style={{ margin: 0, lineHeight: 1.5 }}>Наприклад, «Друзі» чи «Родина». У кожної групи буде своє посилання: людина з ним бачить лише цю групу і може забронювати подарунок, щоб інші не купили те саме.</p>
-            <button type="button" className="btn pri" onClick={() => setDlg({ kind: "new" })}><Ui k="plus" />Створити групу</button>
-          </div>
+          <FirstGroup />
         ) : (
           <>
             <div className="tiles">
@@ -93,6 +89,42 @@ export function WishBoard() {
       {dlg?.kind === "share" ? <ShareDialog groupId={dlg.group.id} onClose={() => setDlg(null)} /> : null}
       {dlg?.kind === "delete" ? <DeleteGroup group={dlg.group} onClose={() => setDlg(null)} /> : null}
     </main>
+  );
+}
+
+/** Готові назви для першої групи бажань. */
+const GROUP_IDEAS = [
+  { name: "День народження", icon: "gift" },
+  { name: "Новий рік", icon: "beauty" },
+  { name: "Для дому", icon: "home" },
+];
+
+function FirstGroup() {
+  const w = useWishes();
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const n = name.trim();
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!n || busy) return;
+    setBusy(true);
+    w.addGroup(n).catch(() => setBusy(false));
+  }
+  return (
+    <section className="card pad starter wl-start" aria-labelledby="wl-start">
+      <div>
+        <h2 id="wl-start">Для якої нагоди збираєш бажання?</h2>
+        <p>Обери назву групи або впиши свою. У групи буде своє посилання: друзі побачать бажання й зможуть забронювати подарунок.</p>
+      </div>
+      <div className="chips">
+        {GROUP_IDEAS.map((x) => <button key={x.name} type="button" aria-pressed={name === x.name} onClick={() => setName(x.name)}><Svg k={x.icon} size={20} />{x.name}</button>)}
+      </div>
+      <form onSubmit={save}>
+        <label className="field"><span className="lb">Назва групи</span>
+          <input className="input" value={name} maxLength={60} placeholder="Наприклад, Друзі" onChange={(e) => setName(e.target.value)} /></label>
+        <button type="submit" className="btn pri" disabled={!n || busy}><Ui k="plus" />Створити групу</button>
+      </form>
+    </section>
   );
 }
 
