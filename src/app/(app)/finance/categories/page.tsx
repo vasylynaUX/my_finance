@@ -3,20 +3,24 @@
 import { useState } from "react";
 import { useBudget } from "@/components/budget";
 import { CategoryForm } from "@/components/category-form";
+import { DebtForm } from "@/components/plan/debt-form";
 import { ExpenseForm } from "@/components/plan/expense-form";
+import { StarterPicker } from "@/components/plan/starter";
 import { useDnd } from "@/components/ui/dnd";
 import { CatIcon, Ui, iconFor } from "@/components/ui/icons";
 import { Chip, Menu } from "@/components/ui/kit";
 import { plural } from "@/lib/logic";
+import { EMPTY_PICK, starterChosen, starterHasDebt } from "@/lib/starter";
 import { tagLabel, type Category, type Group } from "@/lib/types";
 
-type Dialog = { kind: "group"; group?: Group } | { kind: "expense"; cat?: Category; groupId?: string };
+type Dialog = { kind: "group"; group?: Group } | { kind: "expense"; cat?: Category; groupId?: string } | { kind: "debt" };
 
 /** Сховище всіх категорій і витрат. Звідси їх бере «План». */
 export default function CategoriesPage() {
   const b = useBudget();
   const { groupsSorted, catsOf, categories, reorderGroups, reorderCategories, updateGroup, archiveCategory, updateCategory, showToast, addStarter, debts } = b;
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [pick, setPick] = useState(EMPTY_PICK);
   const [q, setQ] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
 
@@ -61,10 +65,12 @@ export default function CategoriesPage() {
       <p className="lb" style={{ margin: 0 }}>Тягніть за <Ui k="grip" size={12} />, щоб змінити порядок категорій і витрат або перенести витрату в іншу категорію. Новий порядок одразу видно на «Плані».</p>
 
       {!total ? (
-        <div className="card pad" style={{ alignItems: "flex-start" }}>
-          <p className="empty">Витрат ще немає.</p>
-          <button type="button" className="btn" onClick={() => addStarter().catch(() => {})}>Додати стартовий набір</button>
-        </div>
+        <StarterPicker pick={pick} onPick={setPick} onScratch={() => setDialog({ kind: "expense" })}
+          onAdd={async () => {
+            const n = (await addStarter(starterChosen(pick))).length;
+            showToast(`Додано ${n} ${plural(n, "витрату", "витрати", "витрат")}. Суми впишіть на «Плані»`);
+            if (starterHasDebt(pick)) setDialog({ kind: "debt" });
+          }} />
       ) : null}
 
       {groupsSorted.map((g) => {
@@ -122,6 +128,7 @@ export default function CategoriesPage() {
 
       {dialog?.kind === "group" ? <CategoryForm group={dialog.group} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "expense" ? <ExpenseForm cat={dialog.cat} groupId={dialog.groupId} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "debt" ? <DebtForm onClose={() => setDialog(null)} /> : null}
     </main>
   );
 }

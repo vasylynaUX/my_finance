@@ -7,6 +7,7 @@ import { DebtForm } from "@/components/plan/debt-form";
 import { ImportDialog, MoveDialog, PeriodPicker } from "@/components/plan/dialogs";
 import { ExpenseForm } from "@/components/plan/expense-form";
 import { IncomeForm } from "@/components/plan/income-form";
+import { StarterDone, StarterPicker, type StarterAdded } from "@/components/plan/starter";
 import { Subscriptions } from "@/components/plan/subscriptions";
 import { useDnd } from "@/components/ui/dnd";
 import { CatIcon, Ui, iconFor } from "@/components/ui/icons";
@@ -14,6 +15,7 @@ import { Chip, Menu, MoneyCell } from "@/components/ui/kit";
 import { money } from "@/lib/format";
 import { debtStatus, incomesToCarry, periodInfo, periodTotals, plural, type Row } from "@/lib/logic";
 import { daysLeft, parseIso, periodLabel, periodOf, samePeriodLastMonth } from "@/lib/period";
+import { EMPTY_PICK, starterChosen, starterHasDebt } from "@/lib/starter";
 import type { Category, Group, Income } from "@/lib/types";
 
 type Dialog =
@@ -31,11 +33,13 @@ const shortDay = (iso: string) => { const d = parseIso(iso); return `${d.getDate
 export default function PlanPage() {
   const b = useBudget();
   const { period, today, categories, groupsSorted, catsOf, setPlan, setPaid, removeFromPeriod, startPeriod, updateIncome,
-    deleteIncome, hideGroups, reorderGroups, reorderCategories, updateCategory, showToast, addStarter, debts } = b;
+    deleteIncome, hideGroups, reorderGroups, reorderCategories, updateCategory, showToast, addStarter, undoStarter, debts } = b;
   const t = periodTotals(b, period);
 
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [pick, setPick] = useState(EMPTY_PICK);
+  const [added, setAdded] = useState<StarterAdded | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [selPeriod, setSelPeriod] = useState(period);
   if (selPeriod !== period) { setSelPeriod(period); setSelected(new Set()); }
@@ -55,14 +59,13 @@ export default function PlanPage() {
     return (
       <main className="wrap">
         <PeriodBar />
-        <section className="card pad" style={{ alignItems: "flex-start" }}>
-          <h2>Почнімо з витрат</h2>
-          <p className="lb" style={{ margin: 0, lineHeight: 1.5 }}>Додайте стартовий набір (оренда, зв&apos;язок, продукти, борги, накопичення…) або створіть першу витрату самі. Усе можна змінити пізніше.</p>
-          <div className="row">
-            <button type="button" className="btn pri" onClick={() => addStarter().catch(() => {})}>Додати стартовий набір</button>
-            <button type="button" className="btn" onClick={() => setDialog({ kind: "expense" })}><Ui k="plus" />Створити витрату</button>
-          </div>
-        </section>
+        <StarterPicker pick={pick} onPick={setPick} onScratch={() => setDialog({ kind: "expense" })}
+          onAdd={async () => {
+            const ids = await addStarter(starterChosen(pick));
+            setAdded({ ids, debt: starterHasDebt(pick) });
+            // Одразу відкриваємо період, щоб можна було вписувати суми.
+            await startPeriod(period);
+          }} />
         {dialog?.kind === "expense" ? <ExpenseForm period={period} onClose={() => setDialog(null)} /> : null}
       </main>
     );
@@ -136,6 +139,8 @@ export default function PlanPage() {
           <Ui k="copy" />Перенести план<Ui k="chevron" />
         </button>
       } />
+      {added ? <StarterDone added={added} onClose={() => setAdded(null)} onDebt={() => setDialog({ kind: "debt" })}
+        onBack={() => { undoStarter(added.ids).then(() => setAdded(null)).catch(() => {}); }} /> : null}
 
       <section className="tiles" aria-label="Підсумок періоду">
         <div className="card tile">

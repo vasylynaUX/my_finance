@@ -1,6 +1,7 @@
 # Наскрізна перевірка в демо-режимі: NEXT_PUBLIC_DEMO=1 npx next dev -p 3123, потім python3 tests/e2e.py
 # Потрібен Python-пакет playwright і Chrome.
-import asyncio, re, sys
+import asyncio, datetime, re, sys
+from zoneinfo import ZoneInfo
 from playwright.async_api import async_playwright, expect
 
 BASE = "http://localhost:3123"
@@ -53,13 +54,12 @@ async def main(width=1440, mobile=False):
         ok("назва великими літерами", brand.strip() == brand.strip().upper() and brand.strip(), brand)
 
         # ——— Стартовий набір ———
-        await pg.get_by_role("button", name="Додати стартовий набір").click()
-        await pg.wait_for_selector("text=Період ще не заповнений")
-        ok("незаповнений період порожній за замовчуванням", await pg.locator("tr[data-item]").count() == 0)
-        await pg.get_by_role("button", name="Почати з нуля").click()
+        for life in ["Орендую житло", "Маю авто", "Маю тварин", "Плачу за підписки"]:
+            await pg.get_by_role("button", name=life).click()
+        await pg.get_by_role("button", name="Додати 17 витрат").click()
         await pg.wait_for_selector("text=План на період")
         n = await pg.locator("tr[data-item]").count()
-        ok("стартовий набір: 15 витрат", n == 15, str(n))
+        ok("стартовий набір: 17 витрат, період одразу відкрито", n == 17, str(n))
         groups = await pg.locator(".grp h3").all_inner_texts()
         ok("6 постійних категорій на «Плані»", groups == ["Обов'язкове", "Борги", "Накопичення", "Змінне", "Хочу", "Донати"], str(groups))
 
@@ -82,12 +82,12 @@ async def main(width=1440, mobile=False):
 
         # ——— План і факт ———
         await setcell(pg, "План: Оренда", 23000)
-        await setcell(pg, "План: Інтернет", 500)
-        await setcell(pg, "План: Продукти + побут", 6000)
+        await setcell(pg, "План: Зв'язок та інтернет", 500)
+        await setcell(pg, "План: Продукти", 6000)
         ok("Заплановано = 29 500", await tile(pg, "Заплановано") == 29500, str(await tile(pg, "Заплановано")))
         ok("Не розподілено = 43 500", await tile(pg, "Ще не розподілено") == 43500)
         ok("факт не підставляється з плану", await pg.get_by_label("Факт: Оренда", exact=True).input_value() == "")
-        await setcell(pg, "Факт: Продукти + побут", 7200)
+        await setcell(pg, "Факт: Продукти", 7200)
         await setcell(pg, "Факт: Оренда", 23000)
         ok("Витрачено = сума фактів 30 200", await tile(pg, "Витрачено") == 30200)
         await pg.get_by_label("Оренда оплачено", exact=True).check()
@@ -147,51 +147,51 @@ async def main(width=1440, mobile=False):
         ok("редагування: категорія й факт", await pg.locator(".grp", has=pg.locator("h3", has_text="Змінне")).get_by_label("Факт: Басейн", exact=True).input_value() == "450")
 
         # ——— Вибір кількох, перенесення, оплата, прибирання ———
-        await pg.get_by_label("Вибрати Інтернет").check()
-        await pg.get_by_label("Вибрати Мобільний").check()
+        await pg.get_by_label("Вибрати Зв'язок та інтернет").check()
+        await pg.get_by_label("Вибрати Комунальні послуги").check()
         bulk = await pg.locator(".bulk").inner_text()
         ok("панель вибраних", "Вибрано 2" in bulk and "500" in bulk, bulk)
         await pg.get_by_role("button", name="Позначити оплаченими").click()
         await pg.wait_for_timeout(200)
-        ok("позначено оплаченими обидві", await pg.get_by_label("Інтернет оплачено", exact=True).is_checked() and await pg.get_by_label("Мобільний оплачено", exact=True).is_checked())
-        await pg.get_by_label("Вибрати Інтернет").check()
-        await pg.get_by_label("Вибрати Мобільний").check()
+        ok("позначено оплаченими обидві", await pg.get_by_label("Зв'язок та інтернет оплачено", exact=True).is_checked() and await pg.get_by_label("Комунальні послуги оплачено", exact=True).is_checked())
+        await pg.get_by_label("Вибрати Зв'язок та інтернет").check()
+        await pg.get_by_label("Вибрати Комунальні послуги").check()
         await pg.get_by_role("button", name="Скасувати вибір").click()
         ok("скасувати вибір", await pg.locator(".bulk").count() == 0)
-        await pg.get_by_label("Вибрати Мобільний").check()
+        await pg.get_by_label("Вибрати Комунальні послуги").check()
         await pg.get_by_label("Вибрати Транспорт").check()
         await pg.get_by_role("button", name="Прибрати з періоду").click()
         await pg.wait_for_timeout(200)
-        ok("прибрано з періоду", await pg.get_by_label("План: Мобільний", exact=True).count() == 0 and await pg.get_by_label("План: Транспорт", exact=True).count() == 0)
+        ok("прибрано з періоду", await pg.get_by_label("План: Комунальні послуги", exact=True).count() == 0 and await pg.get_by_label("План: Транспорт", exact=True).count() == 0)
         await pg.locator(".toast").get_by_role("button", name="Повернути").click()
         await pg.wait_for_timeout(300)
-        ok("«Повернути» повертає", await pg.get_by_label("План: Мобільний", exact=True).count() == 1)
+        ok("«Повернути» повертає", await pg.get_by_label("План: Комунальні послуги", exact=True).count() == 1)
 
         # Перенести одну в наступний період
-        await pg.get_by_label("Вибрати Інтернет").check()
+        await pg.get_by_label("Вибрати Зв'язок та інтернет").check()
         await pg.get_by_role("button", name="Перенести", exact=True).click()
         await pg.get_by_role("button", name="Перенести 1 витрата").click()
         await pg.wait_for_timeout(300)
-        ok("перенесено: в цьому періоді немає", await pg.get_by_label("План: Інтернет", exact=True).count() == 0)
+        ok("перенесено: в цьому періоді немає", await pg.get_by_label("План: Зв'язок та інтернет", exact=True).count() == 0)
         await pg.locator(".toast").get_by_role("button", name="Відкрити").click()
         await pg.wait_for_timeout(300)
-        ok("наступний період досі незаповнений, але перенесена витрата там є", await pg.locator("text=Сюди вже перенесено: Інтернет").count() == 1)
+        ok("наступний період досі незаповнений, але перенесена витрата там є", await pg.locator("text=Сюди вже перенесено: Зв'язок та інтернет").count() == 1)
         # Зарплата підставилась у наступний місяць? (наступний період — інший тип, тож ні)
         await pg.get_by_role("button", name="Попередній період").click()
 
         # ——— Витрати на період (фільтр) ———
         await pg.get_by_role("button", name=re.compile("Витрати періоду: вибрано")).click()
         dlg = pg.locator("dialog[open]")
-        await dlg.get_by_label("Краса й догляд", exact=True).uncheck()
+        await dlg.get_by_label("Догляд за собою", exact=True).uncheck()
         await dlg.get_by_role("button", name="Застосувати").click()
         await pg.wait_for_timeout(300)
-        ok("фільтр прибирає витрату з періоду", await pg.get_by_label("План: Краса й догляд", exact=True).count() == 0)
+        ok("фільтр прибирає витрату з періоду", await pg.get_by_label("План: Догляд за собою", exact=True).count() == 0)
         await pg.get_by_role("button", name=re.compile("Витрати періоду: вибрано")).click()
-        await dlg.get_by_label("Краса й догляд", exact=True).check()
-        await dlg.get_by_label("Інтернет", exact=True).check()
+        await dlg.get_by_label("Догляд за собою", exact=True).check()
+        await dlg.get_by_label("Зв'язок та інтернет", exact=True).check()
         await dlg.get_by_role("button", name="Застосувати").click()
         await pg.wait_for_timeout(300)
-        ok("фільтр повертає", await pg.get_by_label("План: Краса й догляд", exact=True).count() == 1 and await pg.get_by_label("План: Інтернет", exact=True).count() == 1)
+        ok("фільтр повертає", await pg.get_by_label("План: Догляд за собою", exact=True).count() == 1 and await pg.get_by_label("План: Зв'язок та інтернет", exact=True).count() == 1)
 
         # Нова витрата: вибрати з наявних у категорії
         await pg.get_by_role("button", name="Дії: Пальне").click()
@@ -218,7 +218,7 @@ async def main(width=1440, mobile=False):
         await pg.fill("#df-name", "Ноутбук")
         await pg.fill("#df-total", "12000")
         await pg.fill("#df-n", "6")
-        await pg.fill("#df-day", "20")
+        await pg.fill("#df-day", str(datetime.datetime.now(ZoneInfo("Europe/Kyiv")).day))  # платіж завжди в поточному періоді
         await pg.fill("#df-pay", "2000")
         sched = await pg.locator(".sched li").count()
         ok("графік: 6 платежів", sched == 6, str(sched))
@@ -276,7 +276,7 @@ async def main(width=1440, mobile=False):
         ok("стрілкою категорія вниз", groups[:2] == ["Борги", "Обов'язкове"], str(groups))
         # перетягнути витрату в іншу категорію
         g = pg.locator("tr[data-item]", has=pg.get_by_label("План: Донати", exact=True)).locator(".grip")
-        tgt = pg.locator("tr[data-item]", has=pg.get_by_label("План: Хочу", exact=True))
+        tgt = pg.locator("tr[data-item]", has=pg.get_by_label("План: Кафе й ресторани", exact=True))
         await tgt.evaluate("e => e.scrollIntoView({block: 'center'})"); b1 = await g.bounding_box(); b2 = await tgt.bounding_box()
         await pg.mouse.move(b1["x"] + 5, b1["y"] + 10); await pg.mouse.down()
         await pg.mouse.move(b2["x"] + 200, b2["y"] + b2["height"] - 4, steps=12); await pg.mouse.up()
@@ -298,7 +298,7 @@ async def main(width=1440, mobile=False):
         await pg.get_by_role("button", name="Наступний період").click()
         await pg.get_by_role("button", name="Почати з нуля").click()
         await pg.wait_for_timeout(300)
-        ok("після «Почати з нуля» перенесена раніше витрата лишилась", await pg.get_by_label("План: Інтернет", exact=True).input_value() == "500" and await pg.get_by_label("Інтернет оплачено", exact=True).is_checked())
+        ok("після «Почати з нуля» перенесена раніше витрата лишилась", await pg.get_by_label("План: Зв'язок та інтернет", exact=True).input_value() == "500" and await pg.get_by_label("Зв'язок та інтернет оплачено", exact=True).is_checked())
         ok("в іншому періоді категорія на місці", await pg.locator(".grp:visible h3", has_text="Донати").count() == 1)
         await pg.get_by_role("button", name="Попередній період").click()
 
@@ -405,7 +405,7 @@ async def main(width=1440, mobile=False):
         await pg.locator("dialog[open]").get_by_role("button", name="Скасувати").click()
         # перетягнути Квитки в Обов'язкове
         g = pg.locator("li[data-item]", has_text="Квитки").locator(".grip")
-        tgt = pg.locator("li[data-item]", has_text="Інтернет")
+        tgt = pg.locator("li[data-item]", has_text="Зв'язок та інтернет")
         await tgt.evaluate("e => e.scrollIntoView({block: 'center'})"); b1 = await g.bounding_box(); b2 = await tgt.bounding_box()
         await pg.mouse.move(b1["x"] + 5, b1["y"] + 10); await pg.mouse.down()
         await pg.mouse.move(b2["x"] + 200, b2["y"] + b2["height"] - 4, steps=12); await pg.mouse.up()
@@ -478,8 +478,11 @@ async def main(width=1440, mobile=False):
         await pg.get_by_role("link", name="План").click(); await pg.wait_for_timeout(500)
         await pg.get_by_role("button", name="До поточного").click() if await pg.get_by_role("button", name="До поточного").count() else None
         await pg.get_by_role("button", name="Новий борг").click()
+        now = datetime.datetime.now(ZoneInfo("Europe/Kyiv"))  # перший платіж такий, щоб на сьогодні минуло рівно шість
+        m = now.year * 12 + now.month - 1 - (5 if now.day >= 20 else 6)
+        first = f"{m // 12}-{m % 12 + 1:02d}-20"
         await pg.fill("#df-name", "SUP"); await pg.fill("#df-total", "16700"); await pg.fill("#df-n", "10")
-        await pg.fill("#df-day", "20"); await pg.fill("#df-pay", "1670"); await pg.fill("#df-first", "2026-06-20")
+        await pg.fill("#df-day", "20"); await pg.fill("#df-pay", "1670"); await pg.fill("#df-first", first)
         form = await pg.locator("dialog[open]").inner_text()
         ok("у формі: 6 з 10 платежів уже сплачено", "6 з 10" in form, form[form.find("Сплачено"):form.find("Сплачено")+60])
         await pg.locator("dialog[open]").get_by_role("button", name="Зберегти", exact=True).click(); await pg.wait_for_timeout(400)

@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createStore, type NewRow, type Rows, type Snapshot, type Table } from "@/lib/store";
 import { incomesToCarry, periodInfo, planOf, scheduleByPeriod, sortedCats, sortedGroups, visibleIn } from "@/lib/logic";
 import { cleanRules, periodOf, periodRange, setRules, todayIso, withRule, type PeriodRule } from "@/lib/period";
-import { PERMANENT, STARTER, type Category, type Debt, type Group, type Income, type PeriodInfo, type Plan, type Subscription } from "@/lib/types";
+import type { StarterItem } from "@/lib/starter";
+import { PERMANENT, type Category, type Debt, type Group, type Income, type PeriodInfo, type Plan, type Subscription } from "@/lib/types";
 
 export type MoveMode = "move" | "copy";
 type PlanPatch = Partial<Pick<Plan, "amount" | "fact" | "paid">>;
@@ -50,7 +51,10 @@ type Ctx = Snapshot & {
   updateCategory: (id: string, patch: Partial<Omit<Category, "id">>) => Promise<void>;
   archiveCategory: (id: string) => Promise<void>;
   reorderCategories: (order: { id: string; group_id: string }[]) => Promise<void>;
-  addStarter: () => Promise<void>;
+  /** Додає обраний стартовий набір і повертає id нових витрат. */
+  addStarter: (items: StarterItem[]) => Promise<string[]>;
+  /** Прибирає щойно доданий набір без сліду, щоб обрати знову. */
+  undoStarter: (ids: string[]) => Promise<void>;
   // План
   setPlan: (period: string, categoryId: string, patch: PlanPatch) => Promise<void>;
   setPaid: (period: string, ids: string[], paid: boolean) => Promise<void>;
@@ -293,11 +297,16 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
         }
         await Promise.all(ch.map((x) => upd("categories", x.id, x.patch)));
       },
-      async addStarter() {
+      async addStarter(items) {
         const byTag = new Map(D().groups.map((g) => [g.tag, g.id]));
-        await ins("categories", STARTER.map((s, i) => ({
+        const made = await ins("categories", items.map((s, i) => ({
           name: s.name, icon: s.icon, group_id: byTag.get(s.tag)!, sort: (i + 1) * 10, archived: false, auto: true,
         })));
+        return made.map((c) => c.id);
+      },
+      async undoStarter(ids) {
+        await deletePlans(D().plans.filter((p) => ids.includes(p.category_id)));
+        await del("categories", ids);
       },
 
       // ——— План ———

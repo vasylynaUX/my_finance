@@ -95,22 +95,3 @@ export type Subscription = {
   logo: string;
   sort: number;
 };
-
-/** Стартовий набір витрат: загальний приклад, додається лише кнопкою. */
-export const STARTER: { name: string; tag: Tag; icon: string }[] = [
-  { name: "Оренда", tag: "required", icon: "home" },
-  { name: "Інтернет", tag: "required", icon: "wifi" },
-  { name: "Мобільний", tag: "required", icon: "phone" },
-  { name: "Навчання", tag: "required", icon: "book" },
-  { name: "Транспорт", tag: "required", icon: "park" },
-  { name: "Підписки", tag: "required", icon: "repeat" },
-  { name: "Кредитка", tag: "debt", icon: "card" },
-  { name: "Розстрочки", tag: "debt", icon: "cal" },
-  { name: "Заощадження", tag: "savings", icon: "piggy" },
-  { name: "Продукти + побут", tag: "variable", icon: "cart" },
-  { name: "Пальне", tag: "variable", icon: "fuel" },
-  { name: "Краса й догляд", tag: "variable", icon: "scissors" },
-  { name: "Тварини", tag: "variable", icon: "paw" },
-  { name: "Хочу", tag: "wants", icon: "gift" },
-  { name: "Донати", tag: "donations", icon: "heart" },
-];

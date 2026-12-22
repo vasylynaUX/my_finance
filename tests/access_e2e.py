@@ -60,7 +60,7 @@ async def main():
         await g.get_by_label("Пошта").fill("Olia@example.com")
         await g.get_by_role("button", name="Створити й увійти").click()
         await g.wait_for_url("**/finance/plan")
-        await g.get_by_text("Почнімо з витрат").wait_for()
+        await g.get_by_text("Зберіть свій список витрат").wait_for()
         ok("після помилки посилання лишилося дійсним, порожній старт", True)
         ok("чужих даних не видно", "Таємна" not in await g.content())
         await shot(g, "new-user")
@@ -68,6 +68,14 @@ async def main():
         ok("витрат немає", not [c for c in st["db"]["categories"] if c["user_id"] == olia["id"]])
         ok("період — календарний місяць", [s["period_rules"][0]["kind"] for s in st["db"]["user_settings"]] == ["month"])
         ok("час згоди записано", "privacy_accepted_at" in olia["app_metadata"])
+        await g.get_by_role("button", name="Маю авто").click()
+        await g.get_by_role("button", name="Додати 14 витрат").click()
+        await g.get_by_text("План на період").wait_for(); await g.wait_for_timeout(800)
+        st = fake("/_state")
+        mine = lambda t: [c for c in st["db"].get(t, []) if c["user_id"] == olia["id"]]
+        ok("вибраний набір записано в її акаунт", len(mine("categories")) == 14 and "Пальне" in [c["name"] for c in mine("categories")], str(len(mine("categories"))))
+        await g.reload(); await g.get_by_text("План на період").wait_for()
+        ok("після перезавантаження набір на місці", await g.locator("tr[data-item]").count() == 14, str(await g.locator("tr[data-item]").count()))
         ok("використане посилання видалено", st["db"]["access_links"] == [])
         for m in ("get", "post", "delete"):
             r = await getattr(gctx.request, m)(BASE + "/api/access", **({} if m == "get" else {"data": {"action": "invite"}}))

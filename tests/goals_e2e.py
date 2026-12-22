@@ -40,7 +40,7 @@ async def main():
         await pg.goto(BASE + "/finance/plan")
         await pg.evaluate("localStorage.clear(); sessionStorage.clear()")
         await pg.goto(BASE + "/finance/plan")
-        await pg.get_by_role("button", name="Додати стартовий набір").click()
+        await pg.get_by_role("button", name="Додати 12 витрат").click()
         await pg.wait_for_timeout(500)
 
         await pg.get_by_role("link", name="Цілі").click()
@@ -103,7 +103,7 @@ async def main():
 
         # ——— Списки цілей ———
         await tab(pg, "Список цілей")
-        await pg.get_by_role("button", name="Створити список").click()
+        await pg.get_by_role("button", name="Створити порожній список").click()
         await pg.wait_for_timeout(300)
         ok("список створено", await pg.locator(".toolbar h2", has_text=f"Головне у {year}").count() == 1)
         for t, pr in [("Пробігти півмарафон", "high"), ("Прочитати 24 книжки", "medium"), ("Навчитися серфінгу", "low")]:
