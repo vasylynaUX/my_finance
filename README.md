@@ -19,17 +19,25 @@
 
 ### 1. Supabase
 1. Створіть проєкт на [supabase.com](https://supabase.com).
-2. **SQL Editor → New query**: по черзі вставте вміст файлів із `supabase/migrations/` (спершу `..._init.sql`, потім `..._grants.sql`, потім `..._plan_tools.sql`, потім `..._connected_pages.sql`, потім `..._period_started.sql`, потім `..._goals.sql`, потім `..._wishlist.sql`, потім `..._period_settings.sql`) і натисніть **Run**. Файли `..._period_started.sql`, `..._goals.sql` і `..._wishlist.sql` можна запускати повторно. `..._goals.sql` також створює приватне сховище `moodboard` для фото мудборду, а `..._wishlist.sql` — публічне для перегляду сховище `wishlist` для фото бажань (гості бачать їх без входу).
-3. **Authentication → Sign In / Providers**: вимкніть **Allow new users to sign up**, щоб ніхто інший не міг зареєструватися.
-4. **Authentication → Users → Add user → Create new user**: вкажіть свою пошту й пароль, увімкніть **Auto Confirm User**.
+2. **SQL Editor → New query**: по черзі вставте вміст файлів із `supabase/migrations/` (спершу `..._init.sql`, потім `..._grants.sql`, потім `..._plan_tools.sql`, потім `..._connected_pages.sql`, потім `..._period_started.sql`, потім `..._goals.sql`, потім `..._wishlist.sql`, потім `..._period_settings.sql`, потім `..._access.sql`) і натисніть **Run**. Файли `..._period_started.sql`, `..._goals.sql` і `..._wishlist.sql` можна запускати повторно. `..._goals.sql` також створює приватне сховище `moodboard` для фото мудборду, а `..._wishlist.sql` — публічне для перегляду сховище `wishlist` для фото бажань (гості бачать їх без входу).
+3. **Authentication → Sign In / Providers**: вимкніть **Allow new users to sign up**, щоб зареєструватися можна було лише за запрошенням.
+4. **Authentication → Users → Add user → Create new user**: вкажіть свою пошту й пароль, увімкніть **Auto Confirm User**. Зробіть це до `..._access.sql`: запрошувати інших може перший створений користувач.
 5. **Project Settings → API** (або **Data API**): скопіюйте **Project URL** і **anon / publishable key**.
 
 ### 2. Vercel
 1. **Add New → Project**, оберіть цей репозиторій з GitHub.
 2. У **Environment Variables** додайте:
    - `NEXT_PUBLIC_SUPABASE_URL` — Project URL;
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — anon / publishable key.
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — anon / publishable key;
+   - `SUPABASE_SERVICE_ROLE_KEY` — service_role / secret key, потрібен для запрошень. Він обходить усі правила доступу, тому позначте його **Sensitive** і нікому не показуйте.
 3. Натисніть **Deploy**. Після збірки відкрийте адресу проєкту й увійдіть.
+
+### 3. Запрошення й відновлення пароля
+- **Акаунт → Керувати доступом** (лише для власниці): вона створює одноразове посилання-запрошення (7 днів), бачить пошти користувачів і може дати людині посилання для нового пароля (24 години). Листи для цього не потрібні.
+- Під час реєстрації людина погоджується з політикою приватності (`/privacy`). В «Акаунті» кожен може завантажити свої дані архівом або видалити акаунт. Якщо сайт почне зберігати чи передавати щось нове, оновіть політику, а нові таблиці й сховища додайте в `src/lib/export.ts` і `src/app/api/account/route.ts`.
+- Новий користувач починає з порожнього бюджету; період — календарний місяць.
+- «Забули пароль?» надсилає лист. Для цього в **Authentication → URL Configuration** вкажіть **Site URL** — адресу сайту, і додайте в **Redirect URLs** `https://адреса-сайту/reset`.
+- Вбудована пошта Supabase надсилає листи лише учасникам команди проєкту. Щоб листи отримували всі, підключіть свою пошту в **Authentication → Emails → SMTP Settings**. Без цього решта користується посиланням від власниці.
 
 ## Локальний запуск
 
@@ -49,6 +57,7 @@ npm run dev
 - `src/components/budget.tsx` — стан застосунку й усі зміни даних.
 - `src/lib/goals.ts`, `src/lib/goals-store.ts`, `src/components/goals/` — сторінка «Цілі».
 - `src/lib/wishlist.ts`, `src/lib/wishlist-store.ts`, `src/components/wishlist/` — сторінка «Вішліст»; `src/app/w/[token]/` — сторінка групи для гостей (без входу); `src/app/api/link-preview/` — підтягування назви, фото й ціни з сайту магазину (лише після входу і лише на публічні адреси).
+- `src/lib/access.ts`, `src/app/api/access/`, `src/app/invite/`, `src/app/forgot/`, `src/app/reset/` — запрошення й паролі.
 - `src/app/(app)/` — сторінки: План, Огляд, Категорії, Операції, Цілі, Вішліст. `src/app/login/` — вхід.
 
 ## Тести
@@ -58,3 +67,5 @@ npm run dev
 - `node --test tests/period.test.ts` — розрахунок періодів для всіх видів поділу.
 - `node --test tests/link_preview.test.ts` — розбір сторінок товарів і захист від запитів у внутрішню мережу.
 - `tests/wishlist_db.sh` — міграція вішліста на тимчасовій базі локального Postgres: права доступу, сюрприз, бронювання.
+- `tests/access_db.sh` — усі міграції на тимчасовій базі: ізоляція користувачів у кожній таблиці, права на запрошення, повне видалення акаунта.
+- `node tests/fake_supabase.mjs 54999`, потім `NEXT_PUBLIC_DEMO=0 NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54999 NEXT_PUBLIC_SUPABASE_ANON_KEY=anon SUPABASE_SERVICE_ROLE_KEY=service-secret npx next dev -p 3200` і `python3 tests/access_e2e.py` — запрошення, порожній старт, паролі, архів і видалення акаунта на спрощеному Supabase.

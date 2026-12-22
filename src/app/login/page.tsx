@@ -1,43 +1,37 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useState } from "react";
+import { AuthError, AuthPage, EmailField } from "@/components/auth-form";
 import { createClient } from "@/lib/supabase/client";
-import { BrandLogo } from "@/components/ui/brand-logo";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const router = useRouter();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
     const { error } = await createClient().auth.signInWithPassword({ email: email.trim(), password });
-    setBusy(false);
-    if (error) return setError("Неправильна пошта або пароль");
-    router.replace("/finance/plan");
-    router.refresh();
+    if (error) {
+      setBusy(false);
+      return setError(error.code === "invalid_credentials" ? "Неправильна пошта або пароль" : "Не вдалося увійти. Спробуйте ще раз за хвилину.");
+    }
+    window.location.assign(new URL("/finance/plan", window.location.origin).href);
   }
 
   return (
-    <main style={{ minHeight: "100%", display: "grid", placeItems: "center", padding: 16 }}>
-      <form onSubmit={submit} style={{ width: "100%", maxWidth: 400, display: "grid", gap: 16 }}>
-        <div className="brand" style={{ fontSize: 18 }}><BrandLogo size={36} />ПРОСТІР</div>
-        <h1 style={{ fontSize: 36, lineHeight: 1.05, letterSpacing: "-0.03em", margin: 0 }}>Вхід</h1>
-        <div className="field">
-          <label className="lb" htmlFor="email">Пошта</label>
-          <input id="email" className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        </div>
-        <div className="field">
-          <label className="lb" htmlFor="password">Пароль</label>
-          <input id="password" className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        </div>
-        {error ? <div className="warn" role="alert" style={{ marginTop: 0 }}>{error}</div> : null}
-        <button className="btn pri" disabled={busy}>{busy ? "Входжу…" : "Увійти"}</button>
-      </form>
-    </main>
+    <AuthPage title="Вхід" onSubmit={submit}>
+      <EmailField value={email} onChange={setEmail} />
+      <div className="field">
+        <label className="lb" htmlFor="password">Пароль</label>
+        <input id="password" className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+      </div>
+      {error ? <AuthError>{error}</AuthError> : null}
+      <button className="btn pri" disabled={busy}>{busy ? "Входжу…" : "Увійти"}</button>
+      <Link href="/forgot" className="linkbtn" style={{ justifyContent: "center" }}>Забули пароль чи пошту?</Link>
+    </AuthPage>
   );
 }

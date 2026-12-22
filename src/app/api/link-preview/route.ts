@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { NextRequest } from "next/server";
 import { isPrivateAddress, parsePreview } from "@/lib/link-preview";
-import { DEMO } from "@/lib/store";
+import { DEMO } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
 // Підтягує назву, фото й ціну зі сторінки товару.
