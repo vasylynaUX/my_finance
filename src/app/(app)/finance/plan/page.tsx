@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useBudget } from "@/components/budget";
 import { PeriodBar } from "@/components/period-bar";
@@ -11,9 +12,9 @@ import { StarterDone, StarterPicker, type StarterAdded } from "@/components/plan
 import { Subscriptions } from "@/components/plan/subscriptions";
 import { useDnd } from "@/components/ui/dnd";
 import { CatIcon, Ui, iconFor } from "@/components/ui/icons";
-import { Chip, Menu, MoneyCell } from "@/components/ui/kit";
+import { Chip, Menu, Modal, MoneyCell } from "@/components/ui/kit";
 import { money } from "@/lib/format";
-import { debtStatus, incomesToCarry, periodInfo, periodTotals, plural, type Row } from "@/lib/logic";
+import { debtStatus, groupHidden, incomesToCarry, periodInfo, periodTotals, plural, type Row } from "@/lib/logic";
 import { daysLeft, parseIso, periodLabel, periodOf, samePeriodLastMonth } from "@/lib/period";
 import { EMPTY_PICK, starterChosen, starterHasDebt } from "@/lib/starter";
 import type { Category, Group, Income } from "@/lib/types";
@@ -24,7 +25,8 @@ type Dialog =
   | { kind: "expense"; cat?: Category; groupId?: string }
   | { kind: "move"; ids: string[] }
   | { kind: "income"; income?: Income }
-  | { kind: "debt"; categoryId?: string };
+  | { kind: "debt"; categoryId?: string }
+  | { kind: "hide"; group: Group };
 
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 const MONTHS = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
@@ -33,7 +35,7 @@ const shortDay = (iso: string) => { const d = parseIso(iso); return `${d.getDate
 export default function PlanPage() {
   const b = useBudget();
   const { period, today, categories, groupsSorted, catsOf, setPlan, setPaid, removeFromPeriod, startPeriod, updateIncome,
-    deleteIncome, hideGroups, reorderGroups, reorderCategories, updateCategory, showToast, addStarter, undoStarter, debts } = b;
+    deleteIncome, hideGroups, reorderGroups, reorderCategories, updateCategory, showToast, addStarter, undoStarter, debts, debtGroup } = b;
   const t = periodTotals(b, period);
 
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -99,11 +101,10 @@ export default function PlanPage() {
   const rows = t.rows;
   const visibleIds = rows.map((r) => r.cat.id);
   const selIds = [...selected].filter((id) => visibleIds.includes(id));
-  // Порожню категорію можна прибрати з «Плану» цього періоду; з'явиться знову, щойно в ній буде витрата.
-  const hiddenNow = periodInfo(b, period).hidden_categories;
+  // Категорію можна прибрати з «Плану»: її немає в цьому й наступних періодах, доки її не додадуть знову.
   const isEmpty = (g: Group) => !rows.some((r) => r.group.id === g.id);
-  const shownGroups = groupsSorted.filter((g) => !(isEmpty(g) && hiddenNow.includes(g.id)));
-  const hiddenGroups = groupsSorted.filter((g) => isEmpty(g) && hiddenNow.includes(g.id));
+  const shownGroups = groupsSorted.filter((g) => !groupHidden(b, g.id, period));
+  const hiddenGroups = groupsSorted.filter((g) => groupHidden(b, g.id, period));
   const selGroups = shownGroups.filter((g) => isEmpty(g) && selected.has(g.id)).map((g) => g.id);
   const selCount = selIds.length + selGroups.length;
   const selPlan = rows.filter((r) => selIds.includes(r.cat.id)).reduce((s, r) => s + r.plan, 0);
@@ -212,12 +213,12 @@ export default function PlanPage() {
           <h2>Куди йде дохід</h2>
           <span className="lb">{money(t.planned)} з {money(t.base)}</span>
         </div>
-        <div className="dist" role="img" aria-label={groupsSorted.map((g) => `${g.name} ${money(groupSum(g))}`).join(", ") + (t.free > 0 ? `, не розподілено ${money(t.free)}` : "")}>
+        <div className="dist" role="img" aria-label={shownGroups.map((g) => `${g.name} ${money(groupSum(g))}`).join(", ") + (t.free > 0 ? `, не розподілено ${money(t.free)}` : "")}>
           {groupsSorted.map((g) => groupSum(g) > 0 ? <div key={g.id} style={{ width: `${(groupSum(g) / barBase) * 100}%`, background: g.color }} /> : null)}
           {t.free > 0 ? <div className="rest" /> : null}
         </div>
         <div className="legend">
-          {groupsSorted.map((g) => <span key={g.id}><i style={{ background: g.color }} />{g.name} {money(groupSum(g))}</span>)}
+          {shownGroups.map((g) => <span key={g.id}><i style={{ background: g.color }} />{g.name} {money(groupSum(g))}</span>)}
         </div>
       </section>
 
@@ -279,13 +280,16 @@ export default function PlanPage() {
                   <span className="lb">{gr.length} {plural(gr.length, "витрата", "витрати", "витрат")} · {paidN} оплачено</span>
                   <span className="spacer" />
                   {g.tag === "debt" ? (
-                    <button type="button" className="btn small" style={{ color: g.color, borderColor: "#4A2C2C" }} onClick={() => setDialog({ kind: "debt" })}>
-                      <Ui k="plus" size={14} />Новий борг
+                    <button type="button" className="btn small debt-add" style={{ color: g.color, borderColor: "#4A2C2C" }} onClick={() => setDialog({ kind: "debt" })}>
+                      <Ui k="plus" size={14} />Оплата частинами
                     </button>
                   ) : null}
                   <button type="button" className="ib" aria-label={`Додати витрату в категорію ${g.name}`} onClick={() => setDialog({ kind: "expense", groupId: g.id })}>
                     <Ui k="plus" size={18} />
                   </button>
+                  <Menu label={`Дії з категорією ${g.name}`} items={[
+                    { label: "Прибрати з плану", icon: "eyeoff", run: () => setDialog({ kind: "hide", group: g }) },
+                  ]} />
                 </div>
                 {gr.length ? (
                   <div className="scroll-x">
@@ -362,8 +366,13 @@ export default function PlanPage() {
           })}
           {hiddenGroups.length ? (
             <div className="row lb" style={{ padding: "0 4px" }}>
-              <span>Приховано в цьому періоді: {hiddenGroups.map((g) => g.name).join(", ")}</span>
-              <button type="button" className="btn small" onClick={() => { hideGroups(period, hiddenGroups.map((g) => g.id), false).catch(() => {}); }}>Показати</button>
+              <span>Прибрано з плану:</span>
+              {hiddenGroups.map((g) => (
+                <button key={g.id} type="button" className="btn small" aria-label={`Повернути в план категорію ${g.name}`}
+                  onClick={() => { hideGroups(period, [g.id], false).catch(() => {}); }}>
+                  <Ui k="plus" size={14} /><span className="dot" style={{ background: g.color, width: 8, height: 8 }} />{g.name}
+                </button>
+              ))}
             </div>
           ) : null}
         </div>
@@ -388,7 +397,31 @@ export default function PlanPage() {
       ) : null}
       {dialog?.kind === "move" ? <MoveDialog ids={dialog.ids} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setSelected(new Set()); }} /> : null}
       {dialog?.kind === "income" ? <IncomeForm income={dialog.income} period={period} onClose={() => setDialog(null)} /> : null}
-      {dialog?.kind === "debt" ? <DebtForm categoryId={dialog.categoryId} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "debt" ? <DebtForm categoryId={dialog.categoryId} onClose={() => setDialog(null)}
+        onExpense={() => setDialog({ kind: "expense", groupId: debtGroup?.id })} /> : null}
+      {dialog?.kind === "hide" ? (
+        <Modal title={`Прибрати «${dialog.group.name}» з плану?`} onClose={() => setDialog(null)} width={480}
+          footer={
+            <>
+              <span className="spacer" />
+              <button type="button" className="btn" onClick={() => setDialog(null)}>Скасувати</button>
+              <button type="button" className="btn pri" onClick={() => {
+                const ids = [dialog.group.id, ...rows.filter((r) => r.group.id === dialog.group.id).map((r) => r.cat.id)];
+                toggleSel(ids, false);
+                setDialog(null);
+                hideGroups(period, [dialog.group.id], true).catch(() => {});
+              }}>Прибрати з плану</button>
+            </>
+          }>
+          <p style={{ margin: 0, lineHeight: 1.6 }}>
+            Категорія не відображатиметься в цьому й наступних періодах, але її витрати збережуться. Її можна будь-коли додати знову внизу «Плану».
+          </p>
+          <p className="lb" style={{ margin: 0, lineHeight: 1.6 }}>
+            {dialog.group.tag ? "Це постійна категорія. Щоб видалити повністю її витрати, перейдіть у вкладку " : "Щоб видалити її повністю, перейдіть у вкладку "}
+            <Link href="/finance/categories" className="text-link">«Категорії»</Link>.
+          </p>
+        </Modal>
+      ) : null}
     </main>
   );
 }

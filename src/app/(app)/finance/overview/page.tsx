@@ -144,16 +144,19 @@ export default function OverviewPage() {
                 <ul className="sub-list">
                   {debtRows.map(({ d, c, st }) => (
                     <li key={d.id} style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
-                      <div className="row"><span className="spacer" style={{ display: "flex", flexDirection: "column", gap: 2 }}><b style={{ fontWeight: 500 }}>{c!.name}</b>
-                          <span className="lb">{st.remaining > 0 ? `лишилось ${money(st.remaining)}${st.next ? ` · наступний платіж ${dayLabel(st.next)}` : ""}` : "погашено повністю"}</span></span>
-                        <span className="lb">{st.done} з {d.payments} платежів · погашено <b className="ok-t num">{money(st.paid)}</b> з {money(d.total)}</span></div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}><b style={{ fontWeight: 500 }}>{c!.name}</b>
+                        <span className="lb">{st.done} з {d.payments} платежів{st.remaining > 0 && st.next ? ` · наступний платіж ${dayLabel(st.next)}` : ""}</span></div>
                       <div className="track" style={{ height: 6 }}><div style={{ width: `${pct(st.paid, d.total)}%`, background: debtGroup?.color }} /></div>
+                      <div className="row lb debt-sums">
+                        <span>погашено <b className="ok-t num">{money(st.paid)}</b> з {money(d.total)}</span>
+                        <span>{st.remaining > 0 ? <>лишилось <b className="num">{money(st.remaining)}</b></> : "погашено повністю"}</span>
+                      </div>
                     </li>
                   ))}
                 </ul>
               </details>
             </>
-          ) : <p className="empty">Боргів із загальною сумою ще немає. Додайте борг на «Плані» кнопкою «Новий борг».</p>}
+          ) : <p className="empty">Боргів із загальною сумою ще немає. Додайте борг на «Плані» кнопкою «Оплата частинами».</p>}
         </section>
 
         <section className="card pad" aria-labelledby="inc-an">

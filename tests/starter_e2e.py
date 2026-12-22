@@ -70,7 +70,7 @@ async def run(p, kind):
     await btn("Додати 13 витрат").click()
     await pg.wait_for_selector("text=План на період")
     await btn("Заповнити борг").click()
-    ok(f"{kind}: відкривається форма боргу", await pg.locator("dialog[open]", has_text="Новий борг").count() == 1)
+    ok(f"{kind}: відкривається форма боргу", await pg.locator("dialog[open]", has_text="Оплата частинами").count() == 1)
     await pg.locator("dialog[open]").get_by_role("button", name="Скасувати").click()
     cell = pg.get_by_label("План: Продукти", exact=True)
     await cell.click(); await cell.fill("5000"); await cell.press("Enter"); await pg.wait_for_timeout(200)

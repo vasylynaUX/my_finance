@@ -75,7 +75,7 @@ export type Debt = {
 
 export type PeriodInfo = {
   key: string;
-  /** Витрати, прибрані з цього періоду. */
+  /** Витрати й цілі категорії, прибрані з плану цього періоду. */
   hidden_categories: string[];
   /** Зарплату й аванс у цей період уже підставляли. */
   income_carried: boolean;

@@ -15,14 +15,26 @@ export type Data = {
 
 export const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
 
-export const periodInfo = (d: Pick<Data, "periods">, p: string): PeriodInfo =>
-  d.periods.find((x) => x.key === p) ?? { key: p, hidden_categories: [], income_carried: false, started: false };
+/** Дані періоду. Новий період успадковує від попереднього категорії, прибрані з «Плану»: вони не з'являються, доки їх не додадуть знову. */
+export function periodInfo(d: Pick<Data, "periods" | "groups">, p: string): PeriodInfo {
+  const own = d.periods.find((x) => x.key === p);
+  if (own) return own;
+  const prev = d.periods.reduce<PeriodInfo | null>((a, x) => (x.key < p && (!a || x.key > a.key) ? x : a), null);
+  return { key: p, hidden_categories: prev ? prev.hidden_categories.filter((h) => d.groups.some((g) => g.id === h)) : [], income_carried: false, started: false };
+}
+
+/** Чи прибрано категорію з «Плану» цього періоду. Її витрати, суми й факти при цьому зберігаються. */
+export const groupHidden = (d: Pick<Data, "periods" | "groups">, groupId: string, p: string) =>
+  periodInfo(d, p).hidden_categories.includes(groupId);
 
 export const planOf = (d: Pick<Data, "plans">, p: string, catId: string) =>
   d.plans.find((x) => x.period === p && x.category_id === catId);
 
 /** Чи є витрата в плані періоду. */
-export function visibleIn(d: Data, cat: Category, p: string): boolean {
+export const visibleIn = (d: Data, cat: Category, p: string) => !groupHidden(d, cat.group_id, p) && includedIn(d, cat, p);
+
+/** Те саме, але без огляду на те, чи прибрано з «Плану» всю категорію. */
+export function includedIn(d: Data, cat: Category, p: string): boolean {
   if (cat.archived) return false;
   const info = periodInfo(d, p);
   if (info.hidden_categories.includes(cat.id)) return false;
@@ -71,8 +83,10 @@ export function periodTotals(d: Data, p: string) {
   const base = sum(incomes.map((i) => i.received ?? i.expected ?? 0));
   const byExpected = pending > 0;
   const planned = sum(rows.map((r) => r.plan));
-  const spent = sum(rows.map((r) => r.fact));
-  return { rows, groups, incomes, received, pending, expected, base, byExpected, planned, spent, free: base - planned };
+  // Витрачене в прибраних категоріях не планується, але ці гроші вже пішли: вони лишаються у «Витрачено» й не вважаються вільними.
+  const hiddenSpent = sum(d.categories.filter((c) => groupHidden(d, c.group_id, p) && includedIn(d, c, p)).map((c) => planOf(d, p, c.id)?.fact ?? 0));
+  const spent = sum(rows.map((r) => r.fact)) + hiddenSpent;
+  return { rows, groups, incomes, received, pending, expected, base, byExpected, planned, spent, free: base - planned - hiddenSpent };
 }
 
 /** Зарплата, аванс та інші регулярні доходи, що місяць тому надійшли в ті самі дати:
