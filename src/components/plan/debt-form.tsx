@@ -21,8 +21,13 @@ function nextDay(today: string, day: number) {
   return today;
 }
 
-/** Новий борг або налаштування наявного: загальна сума й графік платежів. */
-export function DebtForm({ categoryId, onClose }: { categoryId?: string; onClose: () => void }) {
+/** Нова оплата частинами або налаштування наявного: загальна сума й графік платежів. */
+export function DebtForm({ categoryId, onClose, onExpense }: {
+  categoryId?: string;
+  onClose: () => void;
+  /** Перейти до звичайної витрати: для боргу без графіка платежів. */
+  onExpense?: () => void;
+}) {
   const b = useBudget();
   const { categories, debts, debtGroup, saveDebt, deleteDebt, showToast, today } = b;
   const cat = categoryId ? categories.find((c) => c.id === categoryId) : undefined;
@@ -52,13 +57,13 @@ export function DebtForm({ categoryId, onClose }: { categoryId?: string; onClose
     setBusy(true);
     try {
       await saveDebt(categoryId ?? null, { name: name.trim(), icon: cat?.icon ?? "", total: draft.total, payments, pay_day: draft.pay_day, payment: draft.payment, first_date: firstDate });
-      showToast(`Борг «${name.trim()}» збережено: ${payments} ${payments === 1 ? "платіж" : "платежів"} у «Плані»`);
+      showToast(`«${name.trim()}» збережено: ${payments} ${payments === 1 ? "платіж" : "платежів"} у «Плані»`);
       onClose();
     } catch { setBusy(false); }
   }
 
   return (
-    <Modal title={debt ? "Борг" : cat ? "Налаштувати борг" : "Новий борг"} sub="Загальна сума і графік платежів" onClose={onClose} width={600}
+    <Modal title={debt ? "Борг" : cat ? "Налаштувати борг" : "Оплата частинами"} sub="Загальна сума і графік платежів" onClose={onClose} width={600}
       footer={
         <>
           {debt ? <ConfirmDelete label="Видалити борг" question="Видалити борг і майбутні платежі?" busy={busy}
@@ -69,8 +74,11 @@ export function DebtForm({ categoryId, onClose }: { categoryId?: string; onClose
         </>
       }>
       <form id="debt-form" onSubmit={save} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        {!cat && onExpense ? (
+          <p className="lb debt-hint">Позичили без графіка? <button type="button" onClick={onExpense}>Додайте як звичайну витрату</button></p>
+        ) : null}
         <div className="field">
-          <label className="lb" htmlFor="df-name">Назва боргу</label>
+          <label className="lb" htmlFor="df-name">{debt || cat ? "Назва боргу" : "Назва"}</label>
           <input id="df-name" className="input" value={name} maxLength={60} autoFocus={!cat}
             placeholder="Наприклад, розстрочка на ноутбук" onChange={(e) => setName(e.target.value)} />
         </div>

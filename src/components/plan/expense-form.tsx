@@ -5,7 +5,7 @@ import { useBudget } from "@/components/budget";
 import { CatIcon, ICON_KEYS, ICONS, Svg, iconFor } from "@/components/ui/icons";
 import { ConfirmDelete, Modal } from "@/components/ui/kit";
 import { money, num } from "@/lib/format";
-import { parseMoney, planOf, visibleIn } from "@/lib/logic";
+import { groupHidden, parseMoney, planOf, visibleIn } from "@/lib/logic";
 import { periodLabel } from "@/lib/period";
 import type { Category } from "@/lib/types";
 
@@ -18,7 +18,7 @@ export function ExpenseForm({ cat, groupId, period, onClose, onMove }: {
   onMove?: (id: string) => void;
 }) {
   const b = useBudget();
-  const { groupsSorted, catsOf, addCategory, updateCategory, archiveCategory, setPlan, addToPeriod, showToast } = b;
+  const { groupsSorted, catsOf, addCategory, updateCategory, archiveCategory, setPlan, addToPeriod, hideGroups, showToast } = b;
   const plan = cat && period ? planOf(b, period, cat.id) : undefined;
 
   const [name, setName] = useState(cat?.name ?? "");
@@ -70,6 +70,8 @@ export function ExpenseForm({ cat, groupId, period, onClose, onMove }: {
         id = (await addCategory({ name: n, group_id: gid, icon: shownIcon, auto })).id;
       }
       if (id && period) {
+        // Категорію прибрали з «Плану», а витрату додали саме туди: повертаємо категорію.
+        if (gid !== cat?.group_id && groupHidden(b, gid, period)) await hideGroups(period, [gid], false);
         const f = parseMoney(fact);
         // Нова витрата одразу потрапляє в план поточного періоду.
         if (!cat || planValue !== (plan?.amount ?? 0) || f !== (plan?.fact ?? null) || paid !== (plan?.paid ?? false)) {

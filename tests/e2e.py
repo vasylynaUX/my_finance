@@ -214,7 +214,7 @@ async def main(width=1440, mobile=False):
         await setcell(pg, "План: Пальне", 0)
 
         # ——— Борг ———
-        await pg.get_by_role("button", name="Новий борг").click()
+        await pg.get_by_role("button", name="Оплата частинами").click()
         await pg.fill("#df-name", "Ноутбук")
         await pg.fill("#df-total", "12000")
         await pg.fill("#df-n", "6")
@@ -283,15 +283,15 @@ async def main(width=1440, mobile=False):
         await pg.wait_for_timeout(300)
         ok("витрата перетягнута в іншу категорію", await pg.locator(".grp", has=pg.locator("h3", has_text="Хочу")).get_by_label("План: Донати", exact=True).count() == 1)
 
-        # Порожня категорія: вибрати й прибрати з «Плану» цього періоду
+        # Порожня категорія: вибрати й прибрати з «Плану»
         await pg.get_by_label("Вибрати порожню категорію Донати").check()
         ok("порожню категорію можна вибрати", "порожня категорія" in await pg.locator(".bulk").inner_text())
         await pg.get_by_role("button", name="Прибрати з періоду").click()
         await pg.wait_for_timeout(300)
         ok("порожню категорію прибрано з «Плану»", await pg.locator(".grp:visible h3", has_text="Донати").count() == 0)
-        await pg.get_by_role("button", name="Показати").click()
+        await pg.get_by_role("button", name="Повернути в план категорію Донати").click()
         await pg.wait_for_timeout(300)
-        ok("«Показати» повертає категорію", await pg.locator(".grp:visible h3", has_text="Донати").count() == 1)
+        ok("кнопка внизу повертає категорію", await pg.locator(".grp:visible h3", has_text="Донати").count() == 1)
         await pg.get_by_label("Вибрати порожню категорію Донати").check()
         await pg.get_by_role("button", name="Прибрати з періоду").click()
         await pg.wait_for_timeout(300)
@@ -299,7 +299,7 @@ async def main(width=1440, mobile=False):
         await pg.get_by_role("button", name="Почати з нуля").click()
         await pg.wait_for_timeout(300)
         ok("після «Почати з нуля» перенесена раніше витрата лишилась", await pg.get_by_label("План: Зв'язок та інтернет", exact=True).input_value() == "500" and await pg.get_by_label("Зв'язок та інтернет оплачено", exact=True).is_checked())
-        ok("в іншому періоді категорія на місці", await pg.locator(".grp:visible h3", has_text="Донати").count() == 1)
+        ok("у наступному періоді прибраної категорії теж немає", await pg.locator(".grp:visible h3", has_text="Донати").count() == 0)
         await pg.get_by_role("button", name="Попередній період").click()
 
         # ——— Перенести план ———
@@ -446,8 +446,8 @@ async def main(width=1440, mobile=False):
         await pg.get_by_role("link", name="План").click(); await pg.wait_for_timeout(500)
         await pg.wait_for_selector(".grp:visible")
         groups = await pg.locator(".grp:visible h3").all_inner_texts()
-        ok("назви з «Категорій» на «Плані», прихована порожня лишається прихованою", "Побажання" in groups and "Донати" not in groups and await pg.locator("text=Приховано в цьому періоді: Донати").count() == 1, str(groups))
-        await pg.get_by_role("button", name="Показати").click()
+        ok("назви з «Категорій» на «Плані», прихована порожня лишається прихованою", "Побажання" in groups and "Донати" not in groups and await pg.locator("text=Прибрано з плану:").count() == 1, str(groups))
+        await pg.get_by_role("button", name="Повернути в план категорію Донати").click()
         await pg.wait_for_timeout(300)
         groups = await pg.locator(".grp:visible h3").all_inner_texts()
         ok("порядок з «Категорій» на «Плані»", groups[0] == "Донати", str(groups))
@@ -477,7 +477,7 @@ async def main(width=1440, mobile=False):
         # Борг, частину якого сплачено ще до обліку на сайті
         await pg.get_by_role("link", name="План").click(); await pg.wait_for_timeout(500)
         await pg.get_by_role("button", name="До поточного").click() if await pg.get_by_role("button", name="До поточного").count() else None
-        await pg.get_by_role("button", name="Новий борг").click()
+        await pg.get_by_role("button", name="Оплата частинами").click()
         now = datetime.datetime.now(ZoneInfo("Europe/Kyiv"))  # перший платіж такий, щоб на сьогодні минуло рівно шість
         m = now.year * 12 + now.month - 1 - (5 if now.day >= 20 else 6)
         first = f"{m // 12}-{m % 12 + 1:02d}-20"

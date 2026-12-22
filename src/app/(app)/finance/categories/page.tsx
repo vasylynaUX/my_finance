@@ -18,7 +18,7 @@ type Dialog = { kind: "group"; group?: Group } | { kind: "expense"; cat?: Catego
 /** Сховище всіх категорій і витрат. Звідси їх бере «План». */
 export default function CategoriesPage() {
   const b = useBudget();
-  const { groupsSorted, catsOf, categories, reorderGroups, reorderCategories, updateGroup, archiveCategory, updateCategory, showToast, addStarter, debts } = b;
+  const { groupsSorted, catsOf, categories, reorderGroups, reorderCategories, updateGroup, archiveCategory, updateCategory, showToast, addStarter, debts, debtGroup } = b;
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [pick, setPick] = useState(EMPTY_PICK);
   const [q, setQ] = useState("");
@@ -128,7 +128,7 @@ export default function CategoriesPage() {
 
       {dialog?.kind === "group" ? <CategoryForm group={dialog.group} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "expense" ? <ExpenseForm cat={dialog.cat} groupId={dialog.groupId} onClose={() => setDialog(null)} /> : null}
-      {dialog?.kind === "debt" ? <DebtForm onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "debt" ? <DebtForm onClose={() => setDialog(null)} onExpense={() => setDialog({ kind: "expense", groupId: debtGroup?.id })} /> : null}
     </main>
   );
 }
