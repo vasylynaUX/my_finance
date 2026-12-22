@@ -1,10 +1,11 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
+import { DEMO } from "@/lib/supabase/env";
 import { normalizeKey, type RuleSpan } from "@/lib/period";
 import type { Category, Debt, Group, Income, PeriodInfo, Plan, Subscription } from "@/lib/types";
 
-export const DEMO = process.env.NEXT_PUBLIC_DEMO === "1";
+export { DEMO };
 
 export type Snapshot = {
   groups: Group[];

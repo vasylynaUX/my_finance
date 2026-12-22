@@ -29,6 +29,7 @@ function Frame({ children }: { children: React.ReactNode }) {
           </nav>
           <div className="top-end">
             {DEMO ? <span className="lb">Демо</span> : null}
+            <Link href="/account" className="linkbtn" aria-current={path === "/account" || path === "/access" ? "page" : undefined}>Акаунт</Link>
             <button type="button" className="linkbtn" onClick={signOut}>Вийти</button>
           </div>
         </div>
