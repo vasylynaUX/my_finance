@@ -7,11 +7,12 @@ import { BrandLogo } from "@/components/ui/brand-logo";
 import { Ui } from "@/components/ui/icons";
 import { DEMO } from "@/lib/store";
 
-// Три розділи «Простору». «Мої фінанси» має власні вкладки (див. finance-tabs).
+// Чотири розділи «Простору». «Мої фінанси» має власні вкладки (див. finance-tabs).
 const NAV = [
   { href: "/finance/plan", section: "/finance", label: "Мої фінанси", icon: "wallet" as const },
   { href: "/goals", section: "/goals", label: "Цілі", icon: "target" as const },
   { href: "/wishlist", section: "/wishlist", label: "Вішліст", icon: "gift" as const },
+  { href: "/finds", section: "/finds", label: "Знахідки", icon: "bookmark" as const },
 ];
 
 function Frame({ children }: { children: React.ReactNode }) {

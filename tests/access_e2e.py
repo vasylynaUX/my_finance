@@ -1,5 +1,5 @@
 """Запрошення, порожній старт, новий пароль, архів і видалення акаунта. Потрібні fake_supabase.mjs і сайт, налаштований на нього (див. README)."""
-import asyncio, io, json, os, sys, urllib.request, zipfile
+import asyncio, io, json, os, re, sys, urllib.request, zipfile
 from playwright.async_api import async_playwright
 
 BASE = os.environ.get("BASE", "http://localhost:3200")
@@ -144,6 +144,28 @@ async def main():
         await g.wait_for_url("**/login")
         st = fake("/_state")
         ok("видалено акаунт, рядки й фото; дані власниці цілі", len(st["users"]) == 1 and not st["files"] and all(r.get("user_id") != olia["id"] for t in st["db"].values() for r in t) and st["db"]["categories"][0]["name"] == "Таємна витрата")
+
+        # «Знахідки»: «Поділитися» без входу не губить адресу сайту
+        n = await new(); s = await n.new_page()
+        async def enter(path):
+            await n.clear_cookies(); await s.goto("about:blank"); await s.goto(BASE + path); await s.wait_for_url(re.compile("/login"))
+            await s.get_by_label("Пошта").fill("owner@example.com"); await s.get_by_label("Пароль").fill("owner-pass-1")
+            await s.get_by_role("button", name="Увійти").click()
+        await enter("/finds?title=S&text=https%3A%2F%2Fshop.example%2Fa%3Fx%3D1%26y%3D2")
+        await s.get_by_role("button", name="Зберегти").click(); await s.locator(".fn-list li").wait_for()
+        rows = fake("/_state")["db"]["saved_sites"]
+        ok("Android: після входу сайт збережено в базі", [r["url"] for r in rows] == ["https://shop.example/a?x=1&y=2"], str(rows))
+        await enter("/finds#https://shop.example/b?q=1&w=2")
+        await s.get_by_label("Назва сайту").wait_for(); await s.get_by_role("button", name="Одяг", exact=True).click()
+        await s.get_by_role("button", name="Зберегти").click(); await s.locator(".fn-list li").nth(1).wait_for()
+        rows = fake("/_state")["db"]["saved_sites"]
+        ok("iPhone: після входу сайт з тегом у базі", len(rows) == 2 and rows[-1]["url"] == "https://shop.example/b?q=1&w=2" and rows[-1]["tags"] == ["Одяг"], str(rows))
+        await s.reload(); await s.locator(".fn-list li").nth(1).wait_for(); ok("список читається з бази", True)
+        for bad in ("//evil.example", "/account", "https://evil.example"):
+            await n.clear_cookies(); await s.goto(BASE + "/login?next=" + bad)
+            await s.get_by_label("Пошта").fill("owner@example.com"); await s.get_by_label("Пароль").fill("owner-pass-1")
+            await s.get_by_role("button", name="Увійти").click(); await s.wait_for_url("**/finance/plan")
+        ok("після входу чужа адреса не відкривається", True)
 
         await g.goto(BASE + "/privacy"); await shot(g, "privacy")
         for w in (320, 390):

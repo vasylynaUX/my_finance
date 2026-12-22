@@ -16,13 +16,14 @@ const DEV = {
   'pixel-412': { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2.6 },
   'ipad-768': { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
   'ipad-1024': { viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
+  'land-800': { viewport: { width: 800, height: 1280 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
   'desk-1440': { viewport: { width: 1440, height: 900 } },
 };
 const only = process.env.DEVS ? process.env.DEVS.split(',') : Object.keys(DEV);
 const pagesFor = (guest) => [
   ['plan', '/finance/plan'], ['overview', '/finance/overview'], ['categories', '/finance/categories'], ['operations', '/finance/operations'],
   ['goals-mood', '/goals#Мудборд'], ['goals-list', '/goals#Список цілей'], ['goals-mandala', '/goals#Мандала'], ['goals-habits', '/goals#Трекер звичок'],
-  ['wishlist', '/wishlist'], ['guest', guest], ['login', '/login'],
+  ['wishlist', '/wishlist'], ['finds', '/finds'], ['guest', guest], ['login', '/login'],
 ];
 const onlyP = process.env.PAGES ? process.env.PAGES.split(',') : null;
 async function seed(br) {
@@ -74,6 +75,11 @@ async function seed(br) {
   await pg.locator('section[aria-label="Група Друзі"]').getByRole('button', { name: 'Посилання' }).click();
   const url = await pg.locator('#wl-share-url').inputValue();
   
+  // finds
+  await pg.evaluate(() => localStorage.setItem('finds-demo-v1', JSON.stringify([
+    { id: 'f1', url: 'https://lliana.example/', title: 'Лляна майстерня', icon_url: '', note: 'Сорочки й сукні з льону', tags: ['Одяг'], opened_at: null, created_at: '2026-12-20T10:00:00Z' },
+    { id: 'f2', url: 'https://duzhe-dovha-adresa-magazynu.example/', title: 'Дуже довга назва магазину, яка не вміщається в один рядок на телефоні', icon_url: '', note: 'Довгий опис без пробілів: ' + 'о'.repeat(80), tags: ['Косметика', 'Догляд', 'Тварини', 'Декор', 'Курси', 'Подарунки для друзів і родини'], opened_at: null, created_at: '2026-12-19T10:00:00Z' },
+  ])));
   await ctx.storageState({ path: STATE });
   return url;
   
@@ -104,6 +110,8 @@ async function seed(br) {
           if (!vis(e)) continue; const r = e.getBoundingClientRect();
           if ((r.right > W + 1 || r.left < -1) && !inScroller(e) && getComputedStyle(e).position !== 'fixed') { const k = desc(e); if (!seen.has(k) && seen.size < 8) { seen.add(k); issues.push(`OUT ${k} [${Math.round(r.left)}..${Math.round(r.right)}]`); } }
         }
+        const bar = [...document.querySelectorAll('.top-in .brand, .top-in .nav a, .top-end > *')].filter(vis).map((e) => [e, e.getBoundingClientRect()]);
+        bar.forEach(([a, x], i) => bar.slice(i + 1).forEach(([b, y]) => { if (x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1) issues.push(`OVERLAP ${desc(a)} / ${desc(b)}`); }));
         const small = [];
         for (const e of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, [role=tab]')) {
           if (!vis(e)) continue; const r = e.getBoundingClientRect();

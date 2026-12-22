@@ -7,13 +7,14 @@ import { parseMoney } from "@/lib/logic";
 import { Ui, type UI } from "./icons";
 
 /** Діалог на основі <dialog>: фокус, Escape і затемнення фону дає браузер. */
-export function Modal({ title, sub, onClose, children, footer, width = 560 }: {
+export function Modal({ title, sub, onClose, children, footer, width = 560, className = "" }: {
   title: string;
   sub?: React.ReactNode;
   onClose: () => void;
   children: React.ReactNode;
   footer: React.ReactNode;
   width?: number;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -22,7 +23,7 @@ export function Modal({ title, sub, onClose, children, footer, width = 560 }: {
     if (d && !d.open) d.showModal();
   }, []);
   return (
-    <dialog ref={ref} className="modal" style={{ maxWidth: width }} aria-labelledby={id}
+    <dialog ref={ref} className={`modal ${className}`.trim()} style={{ maxWidth: width }} aria-labelledby={id}
       onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose(); }}
       onMouseDown={(e) => { if (e.target === ref.current) onClose(); }}>
       <div className="modal-head">

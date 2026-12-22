@@ -12,6 +12,7 @@
 - **Операції**: журнал доходів за всі періоди з пошуком і фільтрами; зміна чи видалення оновлює «План» і «Огляд».
 - **Цілі**: усе на рік у чотирьох вкладках — мудборд (фото й написи колажем, слово року), списки цілей з пріоритетами (ціль з ціною рахує накопичене з витрати в «Накопиченні»), мандала цілей 9×9 і трекер звичок з кружечком на кожен день.
 - **Вішліст**: групи бажань колонками (друзі, родина…), у кожної своє посилання. Бажання з посиланням, назвою, описом, побажаннями, фото, ціною й пріоритетом; одне бажання може бути в кількох групах; назва, фото й ціна підтягуються з сайту магазину. Гості за посиланням бачать лише свою групу й бронюють подарунок кнопкою «Беру» без імені; скасувати можна лише з того ж браузера. Режим сюрпризу (для кожної групи окремо) ховає від власниці, що вже забронювали. Посилання можна закрити або замінити новим.
+- **Знахідки**: список сайтів, до яких хочеться повернутися (магазини, косметика, курси). Вставте посилання, і назва та іконка підтягнуться самі; додайте теги й опис. Фільтри за тегом і за новими (ще не відкритими), пошук. На телефоні сайт можна зберегти через «Поділитися»: на Android після додавання «Простору» на головний екран, на iPhone через команду в застосунку «Швидкі команди» (інструкція на сторінці).
 
 Технології: Next.js 16, React 19, Supabase (Postgres + Auth + Row Level Security), Tailwind 4. Розміщення: Vercel.
 
@@ -19,7 +20,7 @@
 
 ### 1. Supabase
 1. Створіть проєкт на [supabase.com](https://supabase.com).
-2. **SQL Editor → New query**: по черзі вставте вміст файлів із `supabase/migrations/` (спершу `..._init.sql`, потім `..._grants.sql`, потім `..._plan_tools.sql`, потім `..._connected_pages.sql`, потім `..._period_started.sql`, потім `..._goals.sql`, потім `..._wishlist.sql`, потім `..._period_settings.sql`, потім `..._access.sql`) і натисніть **Run**. Файли `..._period_started.sql`, `..._goals.sql` і `..._wishlist.sql` можна запускати повторно. `..._goals.sql` також створює приватне сховище `moodboard` для фото мудборду, а `..._wishlist.sql` — публічне для перегляду сховище `wishlist` для фото бажань (гості бачать їх без входу).
+2. **SQL Editor → New query**: по черзі вставте вміст файлів із `supabase/migrations/` (спершу `..._init.sql`, потім `..._grants.sql`, потім `..._plan_tools.sql`, потім `..._connected_pages.sql`, потім `..._period_started.sql`, потім `..._goals.sql`, потім `..._wishlist.sql`, потім `..._period_settings.sql`, потім `..._access.sql`, потім `..._finds.sql`) і натисніть **Run**. Файли `..._period_started.sql`, `..._goals.sql`, `..._wishlist.sql` і `..._finds.sql` можна запускати повторно. `..._goals.sql` також створює приватне сховище `moodboard` для фото мудборду, а `..._wishlist.sql` — публічне для перегляду сховище `wishlist` для фото бажань (гості бачать їх без входу).
 3. **Authentication → Sign In / Providers**: вимкніть **Allow new users to sign up**, щоб зареєструватися можна було лише за запрошенням.
 4. **Authentication → Users → Add user → Create new user**: вкажіть свою пошту й пароль, увімкніть **Auto Confirm User**. Зробіть це до `..._access.sql`: запрошувати інших може перший створений користувач.
 5. **Project Settings → API** (або **Data API**): скопіюйте **Project URL** і **anon / publishable key**.
@@ -57,14 +58,16 @@ npm run dev
 - `src/components/budget.tsx` — стан застосунку й усі зміни даних.
 - `src/lib/goals.ts`, `src/lib/goals-store.ts`, `src/components/goals/` — сторінка «Цілі».
 - `src/lib/wishlist.ts`, `src/lib/wishlist-store.ts`, `src/components/wishlist/` — сторінка «Вішліст»; `src/app/w/[token]/` — сторінка групи для гостей (без входу); `src/app/api/link-preview/` — підтягування назви, фото й ціни з сайту магазину (лише після входу і лише на публічні адреси).
+- `src/lib/finds.ts`, `src/lib/finds-store.ts`, `src/components/finds/` — сторінка «Знахідки»; `src/app/manifest.ts` — встановлення на телефон і «Поділитися» на Android.
 - `src/lib/access.ts`, `src/app/api/access/`, `src/app/invite/`, `src/app/forgot/`, `src/app/reset/` — запрошення й паролі.
-- `src/app/(app)/` — сторінки: План, Огляд, Категорії, Операції, Цілі, Вішліст. `src/app/login/` — вхід.
+- `src/app/(app)/` — сторінки: План, Огляд, Категорії, Операції, Цілі, Вішліст, Знахідки. `src/app/login/` — вхід.
 
 ## Тести
-- `NEXT_PUBLIC_DEMO=1 npx next dev -p 3123`, потім `python3 tests/e2e.py`, `python3 tests/goals_e2e.py`, `python3 tests/wishlist_e2e.py` (Playwright і Chrome).
+- `NEXT_PUBLIC_DEMO=1 npx next dev -p 3123`, потім `python3 tests/e2e.py`, `python3 tests/goals_e2e.py`, `python3 tests/wishlist_e2e.py`, `python3 tests/finds_e2e.py` (Playwright і Chrome).
 - `python3 tests/hide_category_e2e.py` — прибирання категорії з «Плану» й повернення, вигляд сум боргу на «Огляді».
 - `NODE_PATH=$(npm root -g) node tests/responsive_audit.js` — адаптивність усіх сторінок на iPhone, Android, планшетах і десктопі: нічого не виходить за край екрана, поля не збільшують сторінку на iPhone; скріншоти в `/tmp/responsive`.
 - `python3 tests/starter_e2e.py` — стартовий набір нового акаунта: вибір витрат, скасування, борг, ідеї для «Цілей» і «Вішліста».
+- `node --test tests/finds.test.ts` — адреси, теги, фільтри й дублікати «Знахідок».
 - `python3 tests/period_e2e.py` — налаштування періодів: старі ключі, перехід на місяць і тиждень, об'єднання планів.
 - `node --test tests/period.test.ts` — розрахунок періодів для всіх видів поділу.
 - `node --test tests/link_preview.test.ts` — розбір сторінок товарів і захист від запитів у внутрішню мережу.
