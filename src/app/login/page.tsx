@@ -19,7 +19,10 @@ export default function Login() {
       setBusy(false);
       return setError(error.code === "invalid_credentials" ? "Неправильна пошта або пароль" : "Не вдалося увійти. Спробуйте ще раз за хвилину.");
     }
-    window.location.assign(new URL("/finance/plan", window.location.origin).href);
+    // Після входу — на «План» або назад до «Знахідок», якщо людина саме зберігала сайт. Інших адрес не приймаємо.
+    const next = new URLSearchParams(window.location.search).get("next") ?? "";
+    const to = /^\/finds(\?|$)/.test(next) ? next + window.location.hash : "/finance/plan";
+    window.location.assign(new URL(to, window.location.origin).href);
   }
 
   return (

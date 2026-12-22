@@ -28,6 +28,7 @@ begin
   insert into public.wish_groups (name) values ('x') returning id into wg;
   insert into public.wishes (title) values ('x') returning id into w;
   insert into public.wish_group_items (wish_id, group_id) values (w, wg);
+  insert into public.saved_sites (url, title) values ('https://x.example/', 'x');
 end $$;
 grant usage on schema public to authenticated;
 set role authenticated;

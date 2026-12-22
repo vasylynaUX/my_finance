@@ -729,3 +729,87 @@ a.linkbtn { display: inline-flex; align-items: center; }
   .wl-start form .field { flex: 1 1 100%; }
   .wl-start form .btn { width: 100%; }
 }
+
+/* ——— Знахідки ——— */
+.fn-tools { display: flex; flex-direction: column; gap: 14px; }
+.fn-clear { width: 36px; height: 36px; margin-right: -8px; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.finds .search input::-webkit-search-cancel-button { display: none; }
+.fn-filters, .fn-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.fn-chip { flex: none; max-width: 100%; height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; color: #C9CBD1; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fn-chip:hover { border-color: #4B3F8A; color: var(--ink); }
+.fn-chip[aria-pressed="true"] { border-color: #6B54C8; background: var(--acc-bg); color: #E6E0FF; }
+.fn-chip.add { border-style: dashed; border-color: #4A4C54; }
+.fn-chip:disabled { opacity: .4; cursor: default; }
+.fn-list { list-style: none; margin: 0; padding: 0 8px 0 20px; background: var(--surf); border: 1px solid var(--line); border-radius: 16px; }
+.fn-list li { display: flex; align-items: center; gap: 4px; }
+.fn-list li + li { border-top: 1px solid var(--line); }
+.fn-list a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 14px 0; }
+.fn-list a:hover b { color: #E3DBFF; text-decoration: underline; text-underline-offset: 3px; }
+.fn-ico { flex: none; border-radius: 13px; overflow: hidden; background: #fff; color: #0E0F11; display: grid; place-items: center; font-size: 20px; font-weight: 700; }
+.fn-ico img { width: 72%; height: 72%; object-fit: contain; display: block; }
+.fn-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fn-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fn-name b { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fn-new { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--acc-bg); color: var(--acc-txt); font-size: 12px; font-weight: 600; }
+.fn-text { font-size: 14px; line-height: 1.4; color: #C9CBD1; overflow-wrap: anywhere; white-space: pre-line; }
+.fn-meta { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.fn-none { padding: 32px 0; text-align: center; }
+.fn-help { margin: 0; text-align: center; }
+.fn-help .text-link { min-height: 44px; font: inherit; }
+.fn-empty p { margin: 0; color: var(--muted); line-height: 1.5; max-width: 60ch; }
+.fn-add { display: none; }
+.fn-form { display: flex; flex-direction: column; gap: 14px; margin: 0; }
+.fn-paste { height: 60px; border-radius: 16px; font-size: 17px; }
+.fn-msg { margin: 0; color: #F8DC9A; }
+.fn-site { display: flex; align-items: center; gap: 12px; }
+.fn-site > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fn-title { width: 100%; box-sizing: border-box; height: 32px; margin-left: -9px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink); font-size: 16px; font-weight: 600; text-overflow: ellipsis; }
+.fn-title:hover { border-color: var(--line2); }
+.fn-title:focus { border-color: var(--acc); background: var(--bg); outline: none; }
+.fn-newtag { flex: none; width: 150px; box-sizing: border-box; height: 40px; padding: 0 16px; border: 1px solid var(--acc); border-radius: 999px; background: var(--bg); color: var(--ink); font-size: 16px; outline: none; }
+.fn-note { height: 76px; padding: 12px 14px; line-height: 1.4; resize: none; font-family: inherit; }
+.sheet .modal-foot { flex-wrap: nowrap; border-top: 0; margin-top: 0; }
+.sheet .modal-foot:empty { padding: 0 0 20px; }
+.fn-save { flex: 1; height: 52px; border-radius: 14px; font-size: 16px; }
+.fn-del { width: 52px; height: 52px; padding: 0; border-radius: 14px; }
+.fn-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; font-size: 15px; line-height: 1.5; list-style: decimal; }
+.fn-copy { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 6px 6px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line2); }
+.fn-copy code { flex: 1; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  .finds { gap: 14px; padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
+  .fn-add-top { display: none; }
+  /* Головна кнопка завжди під великим пальцем, над нижнім меню. */
+  .fn-add { display: block; position: fixed; left: 0; right: 0; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 29; padding: 10px 16px 12px; background: var(--bg); }
+  .fn-add .btn { width: 100%; height: 54px; border-radius: 16px; font-size: 17px; }
+  body:has(.fn-add) .toast { bottom: calc(156px + env(safe-area-inset-bottom)); width: calc(100% - 32px); box-sizing: border-box; justify-content: space-between; }
+  .fn-chip, .fn-newtag { height: 44px; font-size: 15px; }
+  .fn-newtag { font-size: 16px; }
+  /* Фільтри одним рядком, який гортається вбік до самого краю екрана. */
+  .fn-filters { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
+  .fn-filters::-webkit-scrollbar { display: none; }
+  .fn-list { padding: 0; background: transparent; border: 0; border-radius: 0; }
+  .fn-list li:first-child { border-top: 1px solid var(--line); }
+  .fn-list .ib { margin-right: -10px; }
+
+  /* Діалог знизу, над клавіатурою (--kb рахує SiteForm). */
+  .modal.sheet { width: 100%; max-width: none !important; margin: auto 0 var(--kb, 0px); border-width: 1px 0 0; border-radius: 24px 24px 0 0; max-height: calc(100dvh - var(--kb, 0px) - 12px); }
+  .modal.sheet[open] { animation: sheet-up .2s ease-out; }
+  .sheet .modal-head { padding: 12px 10px 8px 16px; }
+  .sheet .modal-body { padding: 4px 16px; }
+  .sheet .modal-foot { padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .sheet .modal-foot:empty { padding: 0 0 calc(16px + env(safe-area-inset-bottom)); }
+  .fn-save, .fn-del { height: 54px; }
+  /* З клавіатурою місця мало: теги в один рядок. */
+  [data-kb] .fn-tags { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
+  [data-kb] .sheet .modal-foot { padding-bottom: 12px; }
+}
+@keyframes sheet-up { from { transform: translateY(40px); opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .modal.sheet[open] { animation: none; } }
+/* Чотири розділи й «Акаунт / Вийти» в одному рядку на вузькому планшеті. */
+@media (min-width: 761px) and (max-width: 900px) {
+  .top-in { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding-left: 24px; padding-right: 24px; }
+  .nav { justify-content: center; gap: 0; }
+  .nav a { padding: 10px 12px; white-space: nowrap; }
+  .top-end { gap: 0; }
+}

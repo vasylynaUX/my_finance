@@ -1,7 +1,16 @@
 // Розбір сторінки товару: назва, фото й ціна з OG-тегів, JSON-LD (schema.org Product) та мікророзмітки.
 import type { Currency } from "@/lib/wishlist";
 
-export type LinkPreview = { title: string; image: string; price: number | null; currency: Currency | null };
+export type LinkPreview = {
+  title: string;
+  image: string;
+  price: number | null;
+  currency: Currency | null;
+  /** Назва самого сайту, а не сторінки (og:site_name). */
+  site: string;
+  /** Іконка сайту з <link rel="icon">; "" — не вказана. */
+  icon: string;
+};
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 export function decodeEntities(s: string): string {
@@ -85,6 +94,24 @@ function absolute(u: string, base: string): string {
   } catch { return ""; }
 }
 
+/** Найкраща іконка сайту: спершу apple-touch-icon (велика й без прозорого тла), далі найбільша зі звичайних. */
+function pickIcon(head: string, base: string): string {
+  let best = "";
+  let top = -1;
+  for (const m of head.matchAll(/<link\b[^>]*>/gi)) {
+    const a = attrs(m[0]);
+    const rel = (a.rel ?? "").toLowerCase().split(/\s+/);
+    const apple = rel.some((r) => r.startsWith("apple-touch-icon"));
+    if (!apple && !rel.includes("icon")) continue;
+    const href = absolute(a.href ?? "", base);
+    if (!href || href.length > 2000) continue;
+    const size = /svg/i.test(a.type ?? "") || /\.svg($|\?)/i.test(href) ? 256 : Number(/^(\d+)x/i.exec(a.sizes ?? "")?.[1] ?? 16);
+    const score = (apple ? 1000 : 0) + size;
+    if (score > top) { top = score; best = href; }
+  }
+  return best;
+}
+
 export function parsePreview(html: string, baseUrl: string): LinkPreview {
   const head = html.slice(0, 600_000);
   const meta: Record<string, string> = {};
@@ -119,7 +146,7 @@ export function parsePreview(html: string, baseUrl: string): LinkPreview {
     || absolute(firstImage(product?.image), baseUrl)
     || absolute(meta["twitter:image"] ?? meta["twitter:image:src"] ?? "", baseUrl);
 
-  return { title: title.slice(0, 160), image, price, currency: price == null ? null : currency ?? "UAH" };
+  return { title: title.slice(0, 160), image, price, currency: price == null ? null : currency ?? "UAH", site: clean(meta["og:site_name"]).slice(0, 160), icon: pickIcon(head, baseUrl) };
 }
 
 /** Адреса, куди не можна ходити з сервера: локальні, приватні, службові мережі. */

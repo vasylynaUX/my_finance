@@ -42,7 +42,7 @@ async def main(width=1440, mobile=False):
         await pg.wait_for_url("**/finance/plan")
         ok("корінь відкриває «План»", pg.url.endswith("/plan"))
         nav = await pg.locator(".nav a").all_inner_texts()
-        ok("порядок меню", nav == ["Мої фінанси", "Цілі", "Вішліст"], str(nav))
+        ok("порядок меню", nav == ["Мої фінанси", "Цілі", "Вішліст", "Знахідки"], str(nav))
         tabs = await pg.locator(".seg.tabs a").all_inner_texts()
         ok("вкладки «Моїх фінансів»", tabs == ["План", "Огляд", "Категорії", "Операції"], str(tabs))
         ok("«Мої фінанси» активні в меню", await pg.locator('.nav a[aria-current="page"]').inner_text() == "Мої фінанси")

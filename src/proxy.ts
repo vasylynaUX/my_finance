@@ -51,6 +51,9 @@ async function guard(request: NextRequest) {
   if (!signedIn && !isLogin) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    // Сайт, яким поділилися, не губиться: після входу відкриється його додавання.
+    // (Адресу після # браузер переносить на сторінку входу сам.)
+    url.search = request.nextUrl.pathname === "/finds" ? `?next=${encodeURIComponent("/finds" + request.nextUrl.search)}` : "";
     return NextResponse.redirect(url);
   }
   if (signedIn && isLogin) {
@@ -62,5 +65,5 @@ async function guard(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|ico)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|.*\\.(?:svg|png|jpg|ico)$).*)"],
 };
