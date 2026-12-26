@@ -6,7 +6,7 @@ select pg_temp.ok('запрошує перший створений корист
 
 -- Однакові дані для A і B, вставлені від імені кожного.
 create or replace function pg_temp.fill(u uuid) returns void language plpgsql as $$
-declare g uuid; c uuid; l uuid; h uuid; wg uuid; w uuid;
+declare g uuid; c uuid; l uuid; h uuid; wg uuid; w uuid; sp uuid;
 begin
   perform set_config('request.jwt.claim.sub', u::text, true);
   insert into public.groups (name) values ('Група') returning id into g;
@@ -29,6 +29,8 @@ begin
   insert into public.wishes (title) values ('x') returning id into w;
   insert into public.wish_group_items (wish_id, group_id) values (w, wg);
   insert into public.saved_sites (url, title) values ('https://x.example/', 'x');
+  insert into public.supplies (name, category_id) values ('x', c) returning id into sp;
+  insert into public.supply_packs (supply_id, opened_on) values (sp, '2026-12-01');
 end $$;
 grant usage on schema public to authenticated;
 set role authenticated;
@@ -93,4 +95,21 @@ begin
     if a <> 1 or b <> 0 then raise exception 'FAIL %: після видалення B лишилось A=% B=%', t, a, b; end if;
   end loop;
   raise notice 'PASS акаунт B видалено повністю, дані A на місці';
+end $$;
+
+-- «Запаси»: упаковку не можна додати до чужої речі, а дати мають іти по порядку.
+do $$ declare o uuid; s uuid; begin
+  insert into auth.users values ('00000000-0000-0000-0000-00000000000c', now());
+  select user_id, id into o, s from public.supplies limit 1;
+  begin
+    insert into public.supply_packs (user_id, supply_id, opened_on) values ('00000000-0000-0000-0000-00000000000c', s, '2026-12-01');
+    raise exception 'FAIL упаковку додано до чужої речі';
+  exception when foreign_key_violation then raise notice 'PASS упаковку не додати до чужої речі'; end;
+  begin
+    insert into public.supply_packs (user_id, supply_id, opened_on, finished_on) values (o, s, '2026-12-02', '2026-12-01');
+    raise exception 'FAIL закінчилась раніше, ніж відкрили';
+  exception when check_violation then raise notice 'PASS закінчитись раніше відкриття не може'; end;
+  delete from public.supplies where id = s;
+  if exists (select 1 from public.supply_packs where supply_id = s) then raise exception 'FAIL упаковки лишились без речі'; end if;
+  raise notice 'PASS разом із річчю зникає її історія';
 end $$;

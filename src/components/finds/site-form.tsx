@@ -4,32 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { fetchSiteInfo, useFinds, type SiteInfo } from "@/components/finds/provider";
 import { SiteIcon } from "@/components/finds/site-icon";
 import { Ui } from "@/components/ui/icons";
+import { useKeyboardInset } from "@/components/ui/keyboard";
 import { Modal } from "@/components/ui/kit";
 import { findUrl, hostOf, MAX_TAGS, sameTag, tagChoices, type Site } from "@/lib/finds";
-
-/** На телефоні діалог стоїть над клавіатурою: скільки екрана вона закрила, браузер каже через visualViewport. */
-function useKeyboardInset() {
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const root = document.documentElement;
-    const set = () => {
-      // Збільшення двома пальцями теж змінює visualViewport, але це не клавіатура.
-      const kb = vv.scale > 1.05 ? 0 : Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-      root.style.setProperty("--kb", `${kb}px`);
-      root.toggleAttribute("data-kb", kb > 120);
-    };
-    set();
-    vv.addEventListener("resize", set);
-    vv.addEventListener("scroll", set);
-    return () => {
-      vv.removeEventListener("resize", set);
-      vv.removeEventListener("scroll", set);
-      root.style.removeProperty("--kb");
-      root.removeAttribute("data-kb");
-    };
-  }, []);
-}
 
 /** Додавання або зміна сайту. shared — адреса, якою поділилися з іншого застосунку. */
 export function SiteForm({ site, shared, onClose }: { site: Site | null; shared?: string; onClose: () => void }) {
