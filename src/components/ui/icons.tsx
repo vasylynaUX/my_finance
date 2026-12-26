@@ -27,6 +27,8 @@ export const ICONS: Record<string, { label: string; svg: string }> = {
   clothes: { label: "Одяг", svg: "<path d=\"M8 3l4 3 4-3 5 4-3 3v11H6V10L3 7z\"/>" },
   shoe: { label: "Взуття", svg: "<path d=\"M3 17V9l5 1 3 3 7 1a3 3 0 0 1 3 3v1H3z\"/><path d=\"M3 20h18\"/>" },
   beauty: { label: "Краса", svg: "<path d=\"M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4z\"/><path d=\"M18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z\"/>" },
+  bottle: { label: "Флакон", svg: "<path d=\"M10 3h4v4h-4zM8 11a4 4 0 0 1 4-4 4 4 0 0 1 4 4v8a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2zM8 13h8\"/>" },
+  jar: { label: "Баночка", svg: "<path d=\"M6 4h12v4H6zM5 11a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM5 14h14\"/>" },
   pill: { label: "Ліки", svg: "<rect x=\"3\" y=\"9\" width=\"18\" height=\"6\" rx=\"3\" transform=\"rotate(-45 12 12)\"/><path d=\"M9.5 9.5l5 5\"/>" },
   tooth: { label: "Стоматолог", svg: "<path d=\"M7 3c-3 0-4 3-3 6 1 2 1 4 1.5 7 .4 3 2.5 4 3 1l1-4h3l1 4c.5 3 2.6 2 3-1 .5-3 .5-5 1.5-7 1-3 0-6-3-6-2 0-3 1-5 1s-3-1-5-1z\"/>" },
   sport: { label: "Спорт", svg: "<path d=\"M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12\"/>" },

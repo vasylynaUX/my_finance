@@ -28,6 +28,8 @@ export const EXPORT: [table: string, file: string, key: string[]][] = [
   ["wishes", "вішліст-бажання", ["id"]],
   ["wish_group_items", "вішліст-бажання-в-групах", ["wish_id", "group_id"]],
   ["saved_sites", "знахідки", ["id"]],
+  ["supplies", "запаси", ["id"]],
+  ["supply_packs", "запаси-упаковки", ["id"]],
 ];
 const BUCKETS = ["moodboard", "wishlist"];
 const PAGE = 1000;

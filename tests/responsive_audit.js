@@ -21,7 +21,7 @@ const DEV = {
 };
 const only = process.env.DEVS ? process.env.DEVS.split(',') : Object.keys(DEV);
 const pagesFor = (guest) => [
-  ['plan', '/finance/plan'], ['overview', '/finance/overview'], ['categories', '/finance/categories'], ['operations', '/finance/operations'],
+  ['plan', '/finance/plan'], ['overview', '/finance/overview'], ['categories', '/finance/categories'], ['operations', '/finance/operations'], ['supplies', '/finance/supplies'],
   ['goals-mood', '/goals#Мудборд'], ['goals-list', '/goals#Список цілей'], ['goals-mandala', '/goals#Мандала'], ['goals-habits', '/goals#Трекер звичок'],
   ['wishlist', '/wishlist'], ['finds', '/finds'], ['guest', guest], ['login', '/login'],
 ];
@@ -80,6 +80,18 @@ async function seed(br) {
     { id: 'f1', url: 'https://lliana.example/', title: 'Лляна майстерня', icon_url: '', note: 'Сорочки й сукні з льону', tags: ['Одяг'], opened_at: null, created_at: '2026-12-20T10:00:00Z' },
     { id: 'f2', url: 'https://duzhe-dovha-adresa-magazynu.example/', title: 'Дуже довга назва магазину, яка не вміщається в один рядок на телефоні', icon_url: '', note: 'Довгий опис без пробілів: ' + 'о'.repeat(80), tags: ['Косметика', 'Догляд', 'Тварини', 'Декор', 'Курси', 'Подарунки для друзів і родини'], opened_at: null, created_at: '2026-12-19T10:00:00Z' },
   ])));
+  // supplies: дати відносно сьогодні, щоб були всі розділи й підказка в «Плані»
+  await pg.evaluate(() => {
+    const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
+    const s = (id, name, x) => ({ id, name, size: '', price: null, tags: [], shelf_months: null, guess_days: null, spares: 0, remind_days: 7, category_id: null, paused: false, hint: null, created_at: '2026-01-01T00:00:00Z', ...x });
+    const p = (id, supply_id, a, b = null, label = '') => ({ id, supply_id, label, opened_on: day(a), finished_on: b === null ? null : day(b), price: 720, created_at: '2026-01-01T00:00:00Z' });
+    localStorage.setItem('supplies-tags', JSON.stringify(['Собака', 'Коти', 'Дуже довгий тег для перевірки']));
+    localStorage.setItem('supplies-demo-v1', JSON.stringify({
+      supplies: [s('a', 'Корм для собаки', { size: '12 кг', price: 2450, tags: ['Собака'] }), s('b', 'Вологий корм для котів із дуже довгою назвою', { price: 720, tags: ['Коти'], spares: 2 }),
+        s('c', 'Крем', { price: 890, tags: ['Дуже довгий тег для перевірки'], shelf_months: 6, guess_days: 400 }), s('d', 'Шампунь', { tags: ['Коти'] }), s('e', 'Маска', { tags: ['Коти'], paused: true })],
+      packs: [p('1', 'a', -60, -31), p('2', 'a', -28), p('3', 'b', -30, -11), p('4', 'b', -10, null, 'Лосось'), p('5', 'b', -5, null, 'Курка'), p('6', 'c', -90), p('7', 'd', -10), p('8', 'e', -50, -20)],
+    }));
+  });
   await ctx.storageState({ path: STATE });
   return url;
   

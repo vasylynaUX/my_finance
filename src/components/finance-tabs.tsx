@@ -8,6 +8,7 @@ export const FINANCE_TABS = [
   { href: "/finance/overview", label: "Огляд" },
   { href: "/finance/categories", label: "Категорії" },
   { href: "/finance/operations", label: "Операції" },
+  { href: "/finance/supplies", label: "Запаси" },
 ];
 
 /** Вкладки розділу «Мої фінанси». Кожна вкладка має свою адресу, тож її можна відкрити за посиланням. */
