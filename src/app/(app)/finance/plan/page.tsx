@@ -10,6 +10,7 @@ import { ExpenseForm } from "@/components/plan/expense-form";
 import { IncomeForm } from "@/components/plan/income-form";
 import { StarterDone, StarterPicker, type StarterAdded } from "@/components/plan/starter";
 import { Subscriptions } from "@/components/plan/subscriptions";
+import { PlanHint } from "@/components/supplies/plan-hint";
 import { useDnd } from "@/components/ui/dnd";
 import { CatIcon, Ui, iconFor } from "@/components/ui/icons";
 import { Chip, Menu, Modal, MoneyCell } from "@/components/ui/kit";
@@ -166,6 +167,8 @@ export default function PlanPage() {
           <span className="h">сума фактів · {pct(t.spent, t.planned)}% від плану</span>
         </div>
       </section>
+
+      <PlanHint free={t.base > 0 ? t.free : null} />
 
       <section className="card" aria-labelledby="inc-title" style={{ position: "relative", padding: "12px 20px" }}>
         <details>

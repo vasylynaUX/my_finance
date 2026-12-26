@@ -63,7 +63,7 @@ export default function AccountPage() {
       {owner === false ? (
         <section className="card pad acc-card">
           <h2>Видалити акаунт</h2>
-          <p className="lb">Зникнуть бюджет, цілі, вішліст, знахідки і фото. Відновити їх буде неможливо.</p>
+          <p className="lb">Зникнуть бюджет, запаси, цілі, вішліст, знахідки і фото. Відновити їх буде неможливо.</p>
           <button type="button" className="btn danger" onClick={() => setAsking(true)}>Видалити акаунт</button>
         </section>
       ) : null}
